@@ -1,0 +1,12 @@
+{
+  "name": "@generative-ai-use-cases/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@e2e-dev/web": "^0.17.2",
+    "e2e": "^0.26.1"
+  }
+}

@@ -94,3 +94,6 @@ export RERANKING_MODEL_ID=$(extract_value "$stack_output" RerankingModelId || ec
 export LANGUAGE="ja"
 export SPEECH_TO_SPEECH_TASK_FUNCTION_ARN=""
 export USER_POOL_PROXY_ENDPOINT=""
+
+# URL of the deployed web app (used by the browser e2e tests, packages/e2e)
+export WEB_URL=$(extract_value "$stack_output" WebUrl || echo "")

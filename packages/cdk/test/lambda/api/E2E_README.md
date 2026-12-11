@@ -42,11 +42,13 @@ export COGNITO_EMAIL=test@example.com
 export COGNITO_PASSWORD=Test123!
 
 # Run E2E tests
-npm run cdk:test:e2e --env=<env-name>
+npm run e2e:api --env=<env-name>
 
 # Example: default environment
-npm run cdk:test:e2e
+npm run e2e:api
 ```
+
+`npm run cdk:test:e2e` is kept as an alias of `npm run e2e:api`. For the browser tests that run against the deployed web app, see `npm run e2e:web` in [DEVELOPMENT.md](/docs/en/DEVELOPMENT.md).
 
 The script automatically:
 
@@ -119,7 +121,7 @@ Example GitHub Actions workflow:
   env:
     COGNITO_EMAIL: test@example.com
     COGNITO_PASSWORD: Test123!
-  run: npm run cdk:test:e2e --env=${{ env.ENV_NAME }}
+  run: npm run e2e:api --env=${{ env.ENV_NAME }}
 ```
 
 ## Notes

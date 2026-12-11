@@ -105,6 +105,70 @@ npm run web:lint:fix  # For frontend code
 
 This repository uses [Husky](https://typicode.github.io/husky) for git hooks. Linting runs automatically on `git commit` via `lint-staged`.
 
+## End-to-End Tests
+
+There are two end-to-end test suites. Both run against an environment that is already deployed, so they are not part of `npm run test` or CI. The environment can be deployed from any branch.
+
+| Command           | What it tests                                                                                                   | Where                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `npm run e2e:api` | The REST API (API Gateway). Sends HTTP requests with an ID token.                                               | `packages/cdk/test/lambda/api/` |
+| `npm run e2e:web` | The web app in a browser (Chromium): sign-in, chat and RAG chat (Knowledge Base), using [e2e](https://e2e.com). | `packages/e2e/`                 |
+
+`npm run cdk:test:e2e` still works as an alias of `npm run e2e:api`.
+
+### Prerequisites
+
+- GenU is deployed ([deployment to AWS](/README.md#deployment)) and you can run `aws` with credentials for that account. Both commands read the CloudFormation outputs of the stack through [setup-env.sh](/setup-env.sh), which needs the `aws` and `jq` commands.
+- Node.js 24.8 or later (22.22.3 or later on Node.js 22). The browser tests need it. Run `npm ci` first.
+- A Cognito user that can sign in with a password. Self sign-up can stay disabled. Create one with the commands in [E2E_README.md](/packages/cdk/test/lambda/api/E2E_README.md#create-test-user). Use a dedicated user, because the tests create chats in its history.
+- The first `npm run e2e:web` downloads Chromium.
+
+### Environment variables
+
+| Variable                              | Used by   | Description                                                                                                                    |
+| ------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `COGNITO_EMAIL`, `COGNITO_PASSWORD`   | both      | The test user. You set them. The browser tests pass the password to e2e as a secret, so it is not shown to a model or in logs. |
+| `WEB_URL`                             | `e2e:web` | The URL of the web app. `setup-env.sh` sets it from the stack output `WebUrl`.                                                 |
+| `VITE_APP_RAG_KNOWLEDGE_BASE_ENABLED` | `e2e:web` | Set by `setup-env.sh`. When it is not `true`, the RAG chat test is skipped.                                                    |
+| `E2E_TELEMETRY_DISABLED`              | `e2e:web` | The script sets it to `1` so that e2e does not send telemetry.                                                                 |
+
+### Run the tests
+
+```bash
+export COGNITO_EMAIL=<test user email>
+export COGNITO_PASSWORD=<test user password>
+
+# API tests
+npm run e2e:api --env=<env>
+
+# Browser tests
+npm run e2e:web --env=<env>
+
+# Run one file of the browser tests
+npm run e2e:web --env=<env> -- tests/chat.e2e.ts
+```
+
+If `--env` is omitted, `context.env` in `cdk.json` is used, as in `npm run web:devw`. To use another AWS profile, set `AWS_PROFILE` and `AWS_REGION` beforehand.
+
+### How the browser tests work
+
+- `packages/e2e/e2e.config.ts` takes the web app URL and the test user from the environment variables above. The browser language is fixed to English, so the locators use the English UI text.
+- `tests/auth.setup.e2e.ts` signs in once on the Amplify sign-in screen and saves the session. The other tests start already signed in.
+- `tests/chat.e2e.ts` and `tests/rag-chat.e2e.ts` send a short question and check that a reply is completed and that no error is shown. They do not check what the model answered.
+- The tests find elements by role and name. No model is called. The run is started with `--strict-cache`, so a step written in natural language (`agent.act`) is replayed from the recordings in `packages/e2e/.e2e/cache/` and a stale recording fails the test instead of calling a model. The same commit gives the same result on every run.
+- Reports, traces and screenshots of a run are written to `packages/e2e/.e2e/`. Open `trace.md` in the directory of a failed test to see the screen at the failure.
+
+### Add a test or re-record
+
+Prefer locators such as `screen.getByRole(...)`. Use `agent.act` only where locators are impractical. It needs a model for the first run, which records the steps:
+
+1. Configure a model in `packages/e2e/e2e.config.ts` (see [Models](https://e2e.com/docs/models)). For Amazon Bedrock, install `@ai-sdk/amazon-bedrock` in `packages/e2e` and set `agents: { default: { model: bedrock('global.anthropic.claude-sonnet-4-6') } }`. AWS credentials are read from the environment, for example `AWS_PROFILE`.
+2. Run without `--strict-cache` so that e2e can write the recordings, from `packages/e2e` after `source ./setup-env.sh <env>`: `npx e2e run`.
+3. Commit the changed files in `packages/e2e/.e2e/cache/`. Review them first: typed text is stored as it is.
+4. Run `npm run e2e:web` again to check that the recordings replay without a model.
+
+When the UI changes and a recording is stale, `npm run e2e:web` fails with `REPLAY_STALE`. Re-record as above.
+
 ## Developing with AI Coding Agents
 
 Instructions for AI coding agents are kept in files that are not tied to one tool, so the same rules apply whether you use Kiro, Claude Code or another agent.

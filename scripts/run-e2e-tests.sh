@@ -45,11 +45,11 @@ else
         echo "Please set environment variables:"
         echo "  export COGNITO_EMAIL=your-email@example.com"
         echo "  export COGNITO_PASSWORD=your-password"
-        echo "  npm run cdk:test:e2e --env=<env-name>"
+        echo "  npm run e2e:api --env=<env-name>"
         echo ""
         echo "Or manually set ID_TOKEN:"
         echo "  export ID_TOKEN=eyJraWQ..."
-        echo "  npm run cdk:test:e2e --env=<env-name>"
+        echo "  npm run e2e:api --env=<env-name>"
         exit 1
     fi
 
