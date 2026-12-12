@@ -289,19 +289,29 @@ const envs: Record<string, Partial<StackInput>> = {
     ragKnowledgeBaseEnabled: true,
     ragKnowledgeBaseStorageType: 's3vectors',
     ragKnowledgeBaseAdditional: [
-      { label: '共通', description: '法令とガイドライン', id: 'XXXXXXXXXX' },
-      { label: '部署', description: '部署の手順書' },
+      {
+        key: 'common',
+        label: '共通',
+        description: '法令とガイドライン',
+        id: 'XXXXXXXXXX',
+      },
+      {
+        key: 'department',
+        label: '部署',
+        description: '部署の手順書',
+        storageType: 'managed',
+      },
     ],
   },
 };
 ```
 
-- `label` (必須、重複不可) と `description` は、利用者がナレッジベースを選ぶ画面に表示され、モデルとエージェントがナレッジベースを選ぶときにも渡されます。既定のナレッジベースは「既定」と表示されます。
-- `id` を指定したエントリは、その既存のナレッジベースを使います。`id` のないエントリは、既定のナレッジベースと同じ構成のナレッジベースを `modelRegion` のスタック `RagKnowledgeBaseStackAdditional<n><env>` に作ります (`<n>` はエントリの位置で、1 から数えます)。サンプルの文書は入りません。
-- `id` で指定したものも含め、すべてのナレッジベースが `ragKnowledgeBaseStorageType` と同じストレージタイプである必要があります。
-- エントリは位置で識別します。新しいエントリは末尾に追加し、既存のエントリを削除したり並べ替えたりしないでください。既存のキー (と、それを使うエージェント) が別のナレッジベースを指すようになり、位置の変わった `id` のないエントリは新しいスタックになります。
-- メタデータフィルター (`hiddenStaticExplicitFilters`、利用者の属性から作る絞り込み、RAG チャットで選んだ絞り込み) は、すべてのナレッジベースに掛かります。
-- RAG チャットでは、詳細オプションにナレッジベースの一覧が表示され、既定ではすべてを検索します。1 つだけ選んだときは、これまでどおり RetrieveAndGenerate で答えます。複数選んだときは、それぞれを Retrieve で検索して結果をまとめ (`rerankingModelId` があればそのモデルで並べ替え、なければスコア順)、モデルがそれをもとに答えます。脚注には出典のナレッジベースが表示されます。
+- `key` (必須) はエントリを識別します。チャットとエージェントは、検索するナレッジベースをこのキーで保存し、GenU が作るナレッジベースの名前にも使います。英小文字 1 文字のあとに英小文字か数字を 19 文字まで続けたもので (ハイフンは使えません。キーはスタック、ベクトルストア、ナレッジベースの名前に入り、それぞれ使える文字と長さが違うためです)、重複できず、`default` (既定のナレッジベースのキー) も使えません。エントリは追加、削除、並べ替えができ、ほかのエントリのキー、スタック、ナレッジベースは変わりません。既存のエントリのキーは変えないでください。キーを変えると別のエントリになり、`id` のないエントリは新しいスタックになります。
+- `label` (必須、重複不可) と `description` は表示にだけ使います。利用者がナレッジベースを選ぶ画面に表示され、モデルとエージェントがナレッジベースを選ぶときにも渡されます。既定のナレッジベースは「既定」と表示されます。
+- `id` を指定したエントリは、その既存のナレッジベースを使います。`id` のないエントリは、既定のナレッジベースと同じ構成のナレッジベースを `modelRegion` のスタック `RagKnowledgeBaseStackAdditional<Key><env>` に作ります (`<Key>` はキーの先頭を大文字にしたもので、たとえば `RagKnowledgeBaseStackAdditionalCommondev`)。サンプルの文書は入りません。
+- `storageType` (省略可) はナレッジベースのストレージタイプで、`ragKnowledgeBaseStorageType` と同じく `opensearch`、`s3vectors`、`managed` のどれかです。省略すると `ragKnowledgeBaseStorageType` になります。GenU はナレッジベースごとにストレージタイプに合った方法で検索するので、`id` で指定したナレッジベースのタイプが `ragKnowledgeBaseStorageType` と違うときは指定してください。GenU が作るナレッジベースには、既定のナレッジベースの `embeddingModelId`、`ragKnowledgeBaseAdvancedParsing`、`ragKnowledgeBaseBinaryVector`、`ragKnowledgeBaseStandbyReplicas` などの設定がそのまま使われるので、同じ制約があります。`managed` では `ragKnowledgeBaseAdvancedParsing`、`ragKnowledgeBaseBinaryVector`、`ragKnowledgeBaseStandbyReplicas` を `false` に、`s3vectors` では `ragKnowledgeBaseBinaryVector` を `false` にしてください。OpenSearch Serverless のコレクション名 (`genu<env>-<key>`) は 32 文字までです。
+- メタデータフィルターは、すべてのナレッジベースに掛かります。ナレッジベースごとに設定することもできます ([メタデータフィルターの設定](#メタデータフィルターの設定) を参照)。RAG チャットで選んだ絞り込みは、その絞り込みを定義しているナレッジベースにだけ送ります。
+- RAG チャットでは、詳細オプションにナレッジベースの一覧が表示され、既定ではすべてを検索します。1 つだけ選んだときは、これまでどおり RetrieveAndGenerate (managed のものはエージェント型の検索) で答えます。managed のものだけを複数選んだときは、まとめてエージェント型の検索で答えます。それ以外は、それぞれをストレージタイプに合った方法 (ハイブリッド検索は OpenSearch だけ) で Retrieve で検索します。検索の前に、チャットのモデルが会話の流れから、続けて聞いた質問をそれだけで意味の通る検索語に書き直します (チャットの最初の質問はそのまま検索します)。`queryDecompositionEnabled: true` のときは、質問を簡単な問いに分けて、それぞれで検索します。結果はまとめて、`rerankingModelId` があればそのモデルで並べ替えます。ないときは、ナレッジベースが違うとスコアを比べられないので、各ナレッジベースの上位から順に交互に並べます。モデルがそれをもとに答えます。脚注には出典のナレッジベースが表示されます。
 - Agent Builder では、社内文書の検索の設定に、エージェントが検索できるナレッジベースの一覧が表示されます。新しいエージェントはすべてを検索できます。以前に保存したエージェントは、作成者がほかを選ぶまで既定のナレッジベースだけを検索します。
 - データソースはナレッジベースごとにあります。それぞれの S3 バケット (作ったものはそのスタックのバケット) の `docs/` 以下に文書を置き、ナレッジベースごとにデータソースを同期してください。
 
@@ -360,6 +370,29 @@ S3 バケット内にアップロードした RAG 用のファイルが存在す
 - `implicitFilters` : 指定されている場合は LLM がユーザーの質問に応じて指定されたメタデータに対してフィルタを作成して適用します。 (例: ユーザーの質問に含まれる年をフィルターに指定して、その年のデータのみを検索する) 空配列の場合はフィルタは適用されません。
 - `hiddenStaticExplicitFilters` : アプリケーションレベルで適用したいフィルタを適用します。（例: データの分類が秘密のデータは除外する）
 - `userDefinedExplicitFilters` : アプリケーションの UI にて表示されるフィルターを定義します。
+
+[複数の Knowledge Base](#複数の-knowledge-base-を使う) を使うとき、上のフィルターはすべてのナレッジベースに掛かります。ナレッジベースごとに設定するには、同じファイルの `perKnowledgeBaseFilters` に、そのナレッジベースのキー (既定のナレッジベースは `default`、ほかは `ragKnowledgeBaseAdditional` のエントリの `key`) でエントリを足します。そのナレッジベースには、上のフィルターと合わせるのではなく、上のフィルターの代わりにこのエントリを使います。エントリで省いた項目は、そのナレッジベースではフィルターなしになり、空のエントリ `{}` では絞り込まずに検索します。`hiddenStaticExplicitFilters` や `getDynamicFilters` のアクセス制御のように残したいフィルターは、エントリにも書いてください。
+
+```typescript
+// packages/common/src/custom/rag-knowledge-base.ts
+export const perKnowledgeBaseFilters: Record<
+  string,
+  KnowledgeBaseFilterSettings
+> = {
+  // The knowledge base with the key 'common': only a year filter in the
+  // chat, and documents classified as secret are hidden
+  common: {
+    hiddenStaticExplicitFilters: [
+      { notIn: { key: 'classification', value: ['secret'] } },
+    ],
+    userDefinedExplicitFilters: [
+      { key: 'year', type: 'NUMBER', description: 'Year' },
+    ],
+  },
+};
+```
+
+RAG チャットには、選んでいるナレッジベースの絞り込みが表示されます。一部のナレッジベースにしかない絞り込みには、そのナレッジベースの名前が付きます。絞り込みはメタデータの `key` で対応付けるので、同じキーを使うナレッジベースには同じ定義を書いてください。
 
 ### Agent チャットユースケースの有効化
 
@@ -796,7 +829,7 @@ const envs: Record<string, Partial<StackInput>> = {
 
 `agentBuilderEnabled` と `ragKnowledgeBaseEnabled` の両方を有効にすると、エージェントの設定に「社内文書の検索を有効にする」が表示されます。有効にしたエージェントは、質問に必要なときだけ RAG チャット (Knowledge Base) の文書を検索し、出典を Markdown のリンクで示して答えます。追加の設定はありません。
 
-- 検索は GenU の Lambda 関数が行い、RAG チャットと同じ絞り込み (`hiddenStaticExplicitFilters` と、利用者の ID トークンから作る絞り込み) が必ず掛かります。エージェントが検索できる文書は、そのエージェントを使っている利用者が RAG チャットで見られる範囲と同じです。公開されたエージェントを別の利用者が使った場合も、使っている利用者の範囲で検索します
+- 検索は GenU の Lambda 関数が行い、RAG チャットと同じ絞り込み (`hiddenStaticExplicitFilters` と、利用者の ID トークンから作る絞り込み。ナレッジベースごとに設定したものはそれ) が必ず掛かります。エージェントが検索できる文書は、そのエージェントを使っている利用者が RAG チャットで見られる範囲と同じです。公開されたエージェントを別の利用者が使った場合も、使っている利用者の範囲で検索します
 - AgentCore Runtime は、利用者の ID トークンを付けてこの関数を呼びます。Runtime には Knowledge Base を直接検索する権限はありません
 - 引用のリンクは RAG チャットと同じ形で、押すと文書を開けます
 

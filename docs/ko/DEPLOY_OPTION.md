@@ -276,20 +276,30 @@ const envs: Record<string, Partial<StackInput>> = {
     ragKnowledgeBaseEnabled: true,
     ragKnowledgeBaseStorageType: 's3vectors',
     ragKnowledgeBaseAdditional: [
-      { label: '공통', description: '법령과 가이드라인', id: 'XXXXXXXXXX' },
-      { label: '부서', description: '부서의 업무 절차서' },
+      {
+        key: 'common',
+        label: '공통',
+        description: '법령과 가이드라인',
+        id: 'XXXXXXXXXX',
+      },
+      {
+        key: 'department',
+        label: '부서',
+        description: '부서의 업무 절차서',
+        storageType: 'managed',
+      },
     ],
   },
 };
 ```
 
-- `label`(필수, 중복 불가)과 `description`은 사용자가 지식 베이스를 선택하는 화면에 표시되며, 모델과 에이전트가 지식 베이스를 고를 때에도 전달됩니다. 기본 지식 베이스는 "기본"으로 표시됩니다.
-- `id`가 있는 항목은 해당 기존 지식 베이스를 사용합니다. `id`가 없는 항목은 기본 지식 베이스와 같은 구성의 지식 베이스를 `modelRegion`의 스택 `RagKnowledgeBaseStackAdditional<n><env>`에 생성합니다(`<n>`은 항목의 위치이며 1부터 셉니다). 샘플 문서는 추가되지 않습니다.
-- `id`로 지정한 것을 포함해 모든 지식 베이스는 `ragKnowledgeBaseStorageType`과 같은 스토리지 유형이어야 합니다.
-- 항목은 위치로 식별됩니다. 새 항목은 끝에 추가하고, 기존 항목을 삭제하거나 순서를 바꾸지 마세요. 기존 키(와 이를 사용하는 에이전트)가 다른 지식 베이스를 가리키게 되며, 위치가 바뀐 `id` 없는 항목은 새 스택이 됩니다.
-- 메타데이터 필터(`hiddenStaticExplicitFilters`, 사용자 속성으로 만드는 필터, RAG 채팅에서 선택한 필터)는 모든 지식 베이스에 적용됩니다.
-- RAG 채팅에서는 고급 옵션에 지식 베이스 목록이 표시되며, 기본적으로 모두 검색합니다. 하나만 선택하면 이전과 같이 RetrieveAndGenerate로 답변합니다. 여러 개를 선택하면 각각을 Retrieve로 검색해 결과를 합치고(`rerankingModelId`가 있으면 그 모델로 재정렬, 없으면 점수 순), 모델이 이를 바탕으로 답변합니다. 각주에는 출처의 지식 베이스가 표시됩니다.
-- Agent Builder에서는 문서 검색 설정에 에이전트가 검색할 수 있는 지식 베이스 목록이 표시됩니다. 새 에이전트는 모두 검색할 수 있습니다. 이전에 저장한 에이전트는 작성자가 다른 것을 선택할 때까지 기본 지식 베이스만 검색합니다.
+- `key`(필수)는 항목을 식별합니다. 채팅과 에이전트는 검색할 지식 베이스를 이 키로 저장하며, GenU가 생성하는 지식 베이스의 이름에도 사용됩니다. 영문 소문자 1자 뒤에 영문 소문자나 숫자를 최대 19자까지 이어 쓴 것이어야 하고(하이픈은 쓸 수 없습니다. 키는 스택, 벡터 스토어, 지식 베이스의 이름에 들어가며, 각각 쓸 수 있는 문자와 길이가 다르기 때문입니다), 중복될 수 없으며, `default`(기본 지식 베이스의 키)도 쓸 수 없습니다. 항목은 추가, 삭제, 순서 변경이 가능하며, 다른 항목의 키, 스택, 지식 베이스는 바뀌지 않습니다. 기존 항목의 키는 바꾸지 마세요. 키를 바꾸면 다른 항목이 되고, `id`가 없는 항목은 새 스택이 됩니다.
+- `label`(필수, 중복 불가)과 `description`은 표시에만 사용됩니다. 사용자가 지식 베이스를 선택하는 화면에 표시되며, 모델과 에이전트가 지식 베이스를 고를 때에도 전달됩니다. 기본 지식 베이스는 "기본"으로 표시됩니다.
+- `id`가 있는 항목은 해당 기존 지식 베이스를 사용합니다. `id`가 없는 항목은 기본 지식 베이스와 같은 구성의 지식 베이스를 `modelRegion`의 스택 `RagKnowledgeBaseStackAdditional<Key><env>`에 생성합니다(`<Key>`는 키의 첫 글자를 대문자로 바꾼 것으로, 예를 들어 `RagKnowledgeBaseStackAdditionalCommondev`). 샘플 문서는 추가되지 않습니다.
+- `storageType`(선택)은 지식 베이스의 스토리지 유형으로, `ragKnowledgeBaseStorageType`과 같이 `opensearch`, `s3vectors`, `managed` 중 하나입니다. 생략하면 `ragKnowledgeBaseStorageType`이 됩니다. GenU는 지식 베이스마다 스토리지 유형에 맞는 방법으로 검색하므로, `id`로 지정한 지식 베이스의 유형이 `ragKnowledgeBaseStorageType`과 다르면 지정하세요. GenU가 생성하는 지식 베이스에는 기본 지식 베이스의 `embeddingModelId`, `ragKnowledgeBaseAdvancedParsing`, `ragKnowledgeBaseBinaryVector`, `ragKnowledgeBaseStandbyReplicas` 등의 설정이 그대로 사용되므로 같은 제약이 있습니다. `managed`에서는 `ragKnowledgeBaseAdvancedParsing`, `ragKnowledgeBaseBinaryVector`, `ragKnowledgeBaseStandbyReplicas`를 `false`로, `s3vectors`에서는 `ragKnowledgeBaseBinaryVector`를 `false`로 하세요. OpenSearch Serverless 컬렉션 이름(`genu<env>-<key>`)은 최대 32자입니다.
+- 메타데이터 필터는 모든 지식 베이스에 적용됩니다. 지식 베이스마다 설정할 수도 있습니다([메타데이터 필터 구성](#메타데이터-필터-구성) 참조). RAG 채팅에서 선택한 필터는 그 필터를 정의한 지식 베이스에만 보냅니다.
+- RAG 채팅에서는 고급 옵션에 지식 베이스 목록이 표시되며, 기본적으로 모두 검색합니다. 하나만 선택하면 이전과 같이 RetrieveAndGenerate(managed인 것은 에이전트형 검색)로 답변합니다. managed인 것만 여러 개 선택하면 함께 에이전트형 검색으로 답변합니다. 그 외에는 각각을 스토리지 유형에 맞는 방법(하이브리드 검색은 OpenSearch만)으로 Retrieve로 검색합니다. 검색 전에 채팅 모델이 대화 흐름을 바탕으로 이어서 한 질문을 그것만으로 뜻이 통하는 검색어로 다시 씁니다(채팅의 첫 질문은 그대로 검색합니다). `queryDecompositionEnabled: true`이면 질문을 더 간단한 질의로 나누어 각각 검색합니다. 결과를 합쳐 `rerankingModelId`가 있으면 그 모델로 재정렬합니다. 없으면 지식 베이스가 다르면 점수를 비교할 수 없으므로, 각 지식 베이스의 상위부터 번갈아 나열합니다. 모델이 이를 바탕으로 답변합니다. 각주에는 출처의 지식 베이스가 표시됩니다.
+- Agent Builder에서는 문서 검색 설정에 에이전트가 검색할 수 있는 지식 베이스 목록이 표시됩니다. 새 에이전트는 모두 검색할 수 있습니다. 이전에 저장한 에이전트는 작성자가 다른 것을 선택할 때까지 기본 지식 베이스만 검색합니다. 검색에는 지식 베이스마다 그 필터가 적용됩니다.
 - 데이터 소스는 지식 베이스마다 있습니다. 각 S3 버킷(생성한 것은 해당 스택의 버킷)의 `docs/` 아래에 문서를 두고, 지식 베이스마다 데이터 소스를 동기화하세요.
 
 #### 변경사항 적용을 위한 Knowledge Base 또는 OpenSearch Service 재생성
@@ -336,6 +346,29 @@ S3 버킷에 RAG 파일을 업로드한 경우 백업하고 재배포 후 다시
 - `implicitFilters`: 지정된 경우 LLM이 사용자 질문을 기반으로 지정된 메타데이터에 대한 필터를 생성하고 적용합니다. (예: 사용자 질문에 언급된 연도로 필터링하여 해당 연도의 데이터만 검색) 빈 배열인 경우 필터가 적용되지 않습니다.
 - `hiddenStaticExplicitFilters`: 애플리케이션 수준에서 필터를 적용합니다. (예: 기밀로 분류된 데이터 제외)
 - `userDefinedExplicitFilters`: 애플리케이션 UI에 표시되는 필터를 정의합니다.
+
+[여러 Knowledge Base](#여러-knowledge-base-사용)를 사용할 때 위의 필터는 모든 지식 베이스에 적용됩니다. 지식 베이스마다 설정하려면 같은 파일의 `perKnowledgeBaseFilters`에 그 지식 베이스의 키(기본 지식 베이스는 `default`, 그 외는 `ragKnowledgeBaseAdditional` 항목의 `key`)로 항목을 추가합니다. 그 지식 베이스에는 위의 필터와 합치지 않고 위의 필터 대신 이 항목을 사용합니다. 항목에서 생략한 필드는 그 지식 베이스에서 필터 없음이 되며, 빈 항목 `{}`이면 필터 없이 검색합니다. `hiddenStaticExplicitFilters`나 `getDynamicFilters`의 접근 제어처럼 유지할 필터는 항목에도 적으세요.
+
+```typescript
+// packages/common/src/custom/rag-knowledge-base.ts
+export const perKnowledgeBaseFilters: Record<
+  string,
+  KnowledgeBaseFilterSettings
+> = {
+  // The knowledge base with the key 'common': only a year filter in the
+  // chat, and documents classified as secret are hidden
+  common: {
+    hiddenStaticExplicitFilters: [
+      { notIn: { key: 'classification', value: ['secret'] } },
+    ],
+    userDefinedExplicitFilters: [
+      { key: 'year', type: 'NUMBER', description: 'Year' },
+    ],
+  },
+};
+```
+
+RAG 채팅에는 선택한 지식 베이스의 필터가 표시됩니다. 일부 지식 베이스에만 있는 필터에는 그 지식 베이스의 이름이 붙습니다. 필터는 메타데이터 `key`로 대응시키므로, 같은 키를 쓰는 지식 베이스에는 같은 정의를 적으세요.
 
 ### Agent Chat 사용 사례 활성화
 
