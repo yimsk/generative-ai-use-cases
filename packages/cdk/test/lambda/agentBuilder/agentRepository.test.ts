@@ -200,24 +200,24 @@ describe('agent repository: knowledge bases of the document search', () => {
   it('stores the selection of a new agent; without one it has none', async () => {
     const created = await createAgent(owner, {
       ...content(false),
-      documentSearchKnowledgeBases: ['default', 'kb1'],
+      documentSearchKnowledgeBases: ['default', 'laws'],
     });
     expect(
       find({ id: `agent#${owner}`, dataType: `agent#${created.agentId}` })
         ?.documentSearchKnowledgeBases
-    ).toEqual(['default', 'kb1']);
+    ).toEqual(['default', 'laws']);
 
     const plain = await createAgent(owner, content(false));
     expect(plain).not.toHaveProperty('documentSearchKnowledgeBases');
   });
 
   it('sets the selection on update, and removes it when there is none', async () => {
-    put({ ...ownerRecord(true), documentSearchKnowledgeBases: ['kb1'] });
+    put({ ...ownerRecord(true), documentSearchKnowledgeBases: ['laws'] });
 
     mockSend.mockClear();
     await updateAgent(owner, agentId, {
       ...content(true),
-      documentSearchKnowledgeBases: ['kb2'],
+      documentSearchKnowledgeBases: ['team'],
     });
     let [ownerUpdate, gallery] = sentUpdate();
     expect(ownerUpdate.Update.UpdateExpression).toContain(
@@ -227,8 +227,8 @@ describe('agent repository: knowledge bases of the document search', () => {
       ownerUpdate.Update.ExpressionAttributeValues[
         ':documentSearchKnowledgeBases'
       ]
-    ).toEqual(['kb2']);
-    expect(gallery.Put.Item.documentSearchKnowledgeBases).toEqual(['kb2']);
+    ).toEqual(['team']);
+    expect(gallery.Put.Item.documentSearchKnowledgeBases).toEqual(['team']);
 
     mockSend.mockClear();
     await updateAgent(owner, agentId, content(true));

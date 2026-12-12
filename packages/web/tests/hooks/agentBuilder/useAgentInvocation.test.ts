@@ -88,7 +88,7 @@ describe('useAgentInvocation', () => {
       agent: {
         ...agent,
         documentSearchEnabled: true,
-        documentSearchKnowledgeBases: ['default', 'kb2'],
+        documentSearchKnowledgeBases: ['default', 'team'],
       },
       sessionId: 's',
       prompt: 'p',
@@ -97,7 +97,7 @@ describe('useAgentInvocation', () => {
     expect(agentCore.invokeAgentRuntime).toHaveBeenCalledWith(
       expect.objectContaining({
         documentSearchEnabled: true,
-        documentSearchKnowledgeBases: ['default', 'kb2'],
+        documentSearchKnowledgeBases: ['default', 'team'],
       })
     );
   });

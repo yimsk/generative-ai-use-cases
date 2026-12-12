@@ -234,7 +234,7 @@ export class RagKnowledgeBaseStack extends Stack {
       props.collectionName ?? `generative-ai-use-cases-jp${env.toLowerCase()}`;
     if (useOpenSearch && collectionName.length > 32) {
       throw new Error(
-        `The OpenSearch Serverless collection name ${collectionName} is longer than 32 characters. Use a shorter env.`
+        `The OpenSearch Serverless collection name ${collectionName} is longer than 32 characters. Use a shorter env (or key of ragKnowledgeBaseAdditional).`
       );
     }
     const vectorIndexName =

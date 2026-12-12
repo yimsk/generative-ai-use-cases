@@ -99,7 +99,12 @@ export class GenerativeAiUseCasesStack extends Stack {
     // bases: no ids
     const additionalKnowledgeBaseInfo: KnowledgeBaseInfo[] = (
       props.additionalKnowledgeBases ?? []
-    ).map(({ key, label, description }) => ({ key, label, description }));
+    ).map(({ key, label, description, storageType }) => ({
+      key,
+      label,
+      description,
+      storageType,
+    }));
 
     // Values from other stacks are read with StackOutputs (no exports, read
     // again on every deploy)

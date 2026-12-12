@@ -54,8 +54,8 @@ describe('document search of Agent Builder agents (#1870)', () => {
       'the knowledge bases, with additional ones',
       {
         ragKnowledgeBaseAdditional: [
-          { label: 'A', description: 'a', id: 'KBEXIST01' },
-          { label: 'B', description: 'b' },
+          { key: 'laws', label: 'A', description: 'a', id: 'KBEXIST01' },
+          { key: 'team', label: 'B', description: 'b' },
         ],
       },
       3,

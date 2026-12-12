@@ -134,8 +134,18 @@ describe('AgentForm document search tool (#1870)', () => {
       vi.stubEnv(
         'VITE_APP_RAG_KNOWLEDGE_BASE_ADDITIONAL',
         JSON.stringify([
-          { key: 'kb1', label: 'Laws', description: 'Laws and guidelines' },
-          { key: 'kb2', label: 'Team', description: 'Team procedures' },
+          {
+            key: 'laws',
+            label: 'Laws',
+            description: 'Laws and guidelines',
+            storageType: 's3vectors' as const,
+          },
+          {
+            key: 'team',
+            label: 'Team',
+            description: 'Team procedures',
+            storageType: 's3vectors' as const,
+          },
         ])
       );
     });
@@ -147,15 +157,15 @@ describe('AgentForm document search tool (#1870)', () => {
 
     it('lets a new agent pick them once document search is on, all at first', () => {
       const { onFormDataChange } = renderForm();
-      expect(knowledgeBaseBox('kb1')).toBeNull();
+      expect(knowledgeBaseBox('laws')).toBeNull();
       fireEvent.click(documentSearchCheckbox());
       expect(screen.getByText('Team procedures')).toBeDefined();
       expect(knowledgeBaseBox('default')?.checked).toBe(true);
-      expect(knowledgeBaseBox('kb2')?.checked).toBe(true);
-      fireEvent.click(knowledgeBaseBox('kb1')!);
+      expect(knowledgeBaseBox('team')?.checked).toBe(true);
+      fireEvent.click(knowledgeBaseBox('laws')!);
       expect(
         lastFormData(onFormDataChange).documentSearchKnowledgeBases
-      ).toEqual(['default', 'kb2']);
+      ).toEqual(['default', 'team']);
     });
 
     it('keeps a saved agent without a choice on the default one', () => {
@@ -166,7 +176,7 @@ describe('AgentForm document search tool (#1870)', () => {
         lastFormData(onFormDataChange).documentSearchKnowledgeBases
       ).toEqual(['default']);
       expect(knowledgeBaseBox('default')?.checked).toBe(true);
-      expect(knowledgeBaseBox('kb1')?.checked).toBe(false);
+      expect(knowledgeBaseBox('laws')?.checked).toBe(false);
     });
 
     it('shows what a saved agent picked', () => {
@@ -174,11 +184,11 @@ describe('AgentForm document search tool (#1870)', () => {
         initialData: {
           agentId: 'a1',
           documentSearchEnabled: true,
-          documentSearchKnowledgeBases: ['kb2'],
+          documentSearchKnowledgeBases: ['team'],
         },
       });
       expect(knowledgeBaseBox('default')?.checked).toBe(false);
-      expect(knowledgeBaseBox('kb2')?.checked).toBe(true);
+      expect(knowledgeBaseBox('team')?.checked).toBe(true);
     });
 
     it('picks all of them when the AI suggests document search', () => {
@@ -190,7 +200,7 @@ describe('AgentForm document search tool (#1870)', () => {
       fireEvent.click(webSearchCheckbox());
       expect(
         lastFormData(onFormDataChange).documentSearchKnowledgeBases
-      ).toEqual(['default', 'kb1', 'kb2']);
+      ).toEqual(['default', 'laws', 'team']);
     });
   });
 

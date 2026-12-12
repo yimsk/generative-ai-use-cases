@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { DEFAULT_KNOWLEDGE_BASE_KEY } from '@generative-ai-use-cases/common';
+
+// The key of an entry of ragKnowledgeBaseAdditional
+export const ADDITIONAL_KNOWLEDGE_BASE_KEY_PATTERN = /^[a-z][a-z0-9]{0,19}$/;
 
 // Base schema without refine
 const baseStackInputSchema = z.object({
@@ -135,14 +139,26 @@ const baseStackInputSchema = z.object({
   ragKnowledgeBaseId: z.string().nullish(),
   // More knowledge bases the RAG chat and Agent Builder agents may search,
   // besides the one above. An entry with `id` uses that knowledge base; one
-  // without creates a knowledge base like the primary one. Entries are keyed
-  // by their position, so new ones are added at the end.
+  // without creates a knowledge base like the primary one, with `storageType`
+  // (ragKnowledgeBaseStorageType when not set). `key` identifies the entry:
+  // agents and chats store it, and the stack of a created knowledge base is
+  // named after it.
   ragKnowledgeBaseAdditional: z
     .array(
       z.object({
+        // A lowercase letter, then lowercase letters and digits, at most 20
+        // characters: it names the stack, the vector store and the knowledge
+        // base, and keeps their names unique and within their limits
+        key: z
+          .string()
+          .regex(
+            ADDITIONAL_KNOWLEDGE_BASE_KEY_PATTERN,
+            'The key of an entry of ragKnowledgeBaseAdditional must be a lowercase letter followed by up to 19 lowercase letters or digits'
+          ),
         label: z.string().min(1),
         description: z.string(),
         id: z.string().nullish(),
+        storageType: z.enum(['opensearch', 's3vectors', 'managed']).nullish(),
       })
     )
     .default([]),
@@ -360,10 +376,56 @@ export const stackInputSchema = baseStackInputSchema
   )
   .refine(
     (data) =>
+      new Set(data.ragKnowledgeBaseAdditional.map((kb) => kb.key)).size ===
+      data.ragKnowledgeBaseAdditional.length,
+    {
+      message: 'The keys in ragKnowledgeBaseAdditional must be unique',
+      path: ['ragKnowledgeBaseAdditional'],
+    }
+  )
+  .refine(
+    (data) =>
+      !data.ragKnowledgeBaseAdditional.some(
+        (kb) => kb.key === DEFAULT_KNOWLEDGE_BASE_KEY
+      ),
+    {
+      message: `The key ${DEFAULT_KNOWLEDGE_BASE_KEY} is the primary knowledge base and cannot be used in ragKnowledgeBaseAdditional`,
+      path: ['ragKnowledgeBaseAdditional'],
+    }
+  )
+  .refine(
+    (data) =>
       new Set(data.ragKnowledgeBaseAdditional.map((kb) => kb.label)).size ===
       data.ragKnowledgeBaseAdditional.length,
     {
       message: 'The labels in ragKnowledgeBaseAdditional must be unique',
+      path: ['ragKnowledgeBaseAdditional'],
+    }
+  )
+  .refine(
+    // The knowledge bases GenU creates take the same options as the primary
+    // one, so the options must fit the storage type of each
+    (data) =>
+      data.ragKnowledgeBaseAdditional
+        .filter((kb) => !kb.id)
+        .every((kb) => {
+          const storageType =
+            kb.storageType ?? data.ragKnowledgeBaseStorageType;
+          if (storageType === 'managed') {
+            return !(
+              data.ragKnowledgeBaseAdvancedParsing ||
+              data.ragKnowledgeBaseBinaryVector ||
+              data.ragKnowledgeBaseStandbyReplicas
+            );
+          }
+          if (storageType === 's3vectors') {
+            return !data.ragKnowledgeBaseBinaryVector;
+          }
+          return true;
+        }),
+    {
+      message:
+        'An entry of ragKnowledgeBaseAdditional without id is created with the options of the primary knowledge base: with storageType managed, ragKnowledgeBaseAdvancedParsing, ragKnowledgeBaseBinaryVector and ragKnowledgeBaseStandbyReplicas must be false, and with s3vectors ragKnowledgeBaseBinaryVector must be false',
       path: ['ragKnowledgeBaseAdditional'],
     }
   )

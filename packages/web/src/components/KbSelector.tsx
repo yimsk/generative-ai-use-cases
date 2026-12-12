@@ -27,7 +27,7 @@ const KbSelector: React.FC<Props> = ({
   className,
 }) => {
   const { t } = useTranslation();
-  const all: KnowledgeBaseInfo[] = [
+  const all: Pick<KnowledgeBaseInfo, 'key' | 'label' | 'description'>[] = [
     {
       key: DEFAULT_KNOWLEDGE_BASE_KEY,
       label: t('rag.default_knowledge_base'),

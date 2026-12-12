@@ -12,7 +12,6 @@ import { ProcessedStackInput } from './stack-input';
 import { VideoTmpBucketStack } from './video-tmp-bucket-stack';
 import { ClosedNetworkStack } from './closed-network-stack';
 import { AdditionalKnowledgeBaseInput } from './construct/api';
-import { additionalKnowledgeBaseKey } from '@generative-ai-use-cases/common';
 
 class DeletionPolicySetter implements cdk.IAspect {
   constructor(private readonly policy: cdk.RemovalPolicy) {}
@@ -23,6 +22,14 @@ class DeletionPolicySetter implements cdk.IAspect {
     }
   }
 }
+
+// The stack of the additional knowledge base with the key (an entry of
+// ragKnowledgeBaseAdditional without id), e.g. RagKnowledgeBaseStackAdditionalCommondev
+export const additionalRagKnowledgeBaseStackId = (
+  key: string,
+  env: string
+): string =>
+  `RagKnowledgeBaseStackAdditional${key.charAt(0).toUpperCase()}${key.slice(1)}${env}`;
 
 export const createStacks = (app: cdk.App, params: ProcessedStackInput) => {
   // GenU Stack
@@ -78,30 +85,32 @@ export const createStacks = (app: cdk.App, params: ProcessedStackInput) => {
       : null;
 
   // Additional knowledge bases. An entry without an id creates one like the
-  // primary knowledge base, without the sample documents. They are keyed by
-  // their position (kb1, kb2, ...), so the stack of an entry keeps its name.
+  // primary knowledge base, with its own storage type and without the sample
+  // documents. Its stack and vector store are named after the key of the
+  // entry, so adding, removing or reordering other entries leaves them be.
   const additionalRagKnowledgeBaseStacks: RagKnowledgeBaseStack[] = [];
   const additionalKnowledgeBases: AdditionalKnowledgeBaseInput[] =
-    params.ragKnowledgeBaseAdditional.map((kb, index) => {
-      const key = additionalKnowledgeBaseKey(index);
+    params.ragKnowledgeBaseAdditional.map((kb) => {
+      const storageType = kb.storageType ?? params.ragKnowledgeBaseStorageType;
       const base = {
-        key,
+        key: kb.key,
         label: kb.label,
         description: kb.description,
+        storageType,
       };
       if (kb.id) {
         return { ...base, knowledgeBaseId: kb.id };
       }
       const stack = new RagKnowledgeBaseStack(
         app,
-        `RagKnowledgeBaseStackAdditional${index + 1}${params.env}`,
+        additionalRagKnowledgeBaseStackId(kb.key, params.env),
         {
           env: {
             account: params.account,
             region: params.modelRegion,
           },
-          params: params,
-          collectionName: `genu${params.env.toLowerCase()}-${key}`,
+          params: { ...params, ragKnowledgeBaseStorageType: storageType },
+          collectionName: `genu${params.env.toLowerCase()}-${kb.key}`,
           deploySampleDocuments: false,
           crossRegionReferences: true,
         }
