@@ -740,6 +740,8 @@ optimizePrompt:
   title: ปรับแต่ง Prompt ให้ตรงความต้องการ
 rag:
   can_add_filters: .
+  default_knowledge_base: ค่าเริ่มต้น
+  default_knowledge_base_description: ฐานความรู้เริ่มต้นของการปรับใช้นี้
   errorRetrieval: >-
     ไม่สามารถค้นคืนเอกสารอ้างอิงจาก Kendra โปรดพิจารณาดำเนินการดังต่อไปนี้:
 
@@ -763,6 +765,8 @@ rag:
 
       - ตรวจสอบว่า embeddingModelId ที่ระบุใน cdk.json เปิดใช้งานใน Amazon Bedrock ({{region}})
     retrieving: กำลังค้นคืนเอกสารอ้างอิงจาก Knowledge Base...
+  knowledge_bases: ฐานความรู้
+  knowledge_bases_description: เลือกฐานความรู้ที่จะค้นหา ต้องเลือกไว้อย่างน้อยหนึ่งรายการ
   noDocuments: >-
     ไม่พบเอกสารอ้างอิง โปรดพิจารณาดำเนินการดังต่อไปนี้:
 

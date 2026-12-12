@@ -6,6 +6,7 @@ import Select from '../components/Select';
 import ScrollTopBottom from '../components/ScrollTopBottom';
 import ExpandableField from '../components/ExpandableField';
 import KbFilter from '../components/KbFilter';
+import KbSelector from '../components/KbSelector';
 import ModalDialog from '../components/ModalDialog';
 import ModalSystemContext from '../components/ModalSystemContext';
 import Button from '../components/Button';
@@ -31,17 +32,24 @@ import {
 } from 'generative-ai-use-cases';
 import { Option, SelectValue } from '../components/FilterSelect';
 import { useTranslation } from 'react-i18next';
+import {
+  allKnowledgeBaseKeys,
+  hasAdditionalKnowledgeBases,
+} from '../utils/knowledgeBases';
 
 type StateType = {
   sessionId: string | undefined;
   content: string;
   filters: (RetrievalFilterLabel | null)[];
+  // The knowledge bases to search (with additional knowledge bases)
+  knowledgeBaseKeys: string[];
   inputSystemContext: string;
   saveSystemContext: string;
   saveSystemContextTitle: string;
   setSessionId: (c: string | undefined) => void;
   setContent: (c: string) => void;
   setFilters: (f: (RetrievalFilterLabel | null)[]) => void;
+  setKnowledgeBaseKeys: (k: string[]) => void;
   setInputSystemContext: (c: string) => void;
   setSaveSystemContext: (c: string) => void;
   setSaveSystemContextTitle: (c: string) => void;
@@ -52,6 +60,7 @@ const useRagKnowledgeBasePageState = create<StateType>((set) => {
     sessionId: undefined, // Set initial value to null because RetrieveAndGenerate does not allow sessionId to be specified on the app side
     content: '',
     filters: userDefinedExplicitFilters.map(() => null),
+    knowledgeBaseKeys: allKnowledgeBaseKeys(),
     inputSystemContext: '',
     saveSystemContext: '',
     saveSystemContextTitle: '',
@@ -68,6 +77,11 @@ const useRagKnowledgeBasePageState = create<StateType>((set) => {
     setFilters: (f: (RetrievalFilterLabel | null)[]) => {
       set(() => ({
         filters: f,
+      }));
+    },
+    setKnowledgeBaseKeys: (k: string[]) => {
+      set(() => ({
+        knowledgeBaseKeys: k,
       }));
     },
     setInputSystemContext: (s: string) => {
@@ -94,11 +108,13 @@ const RagKnowledgeBasePage: React.FC = () => {
     sessionId,
     content,
     filters,
+    knowledgeBaseKeys,
     inputSystemContext,
     saveSystemContext,
     saveSystemContextTitle,
     setContent,
     setFilters,
+    setKnowledgeBaseKeys,
     setSessionId,
     setInputSystemContext,
     setSaveSystemContext,
@@ -226,7 +242,22 @@ const RagKnowledgeBasePage: React.FC = () => {
   }, [availableModels, search, setContent]);
 
   const getExtraDataFromFilters = useCallback(() => {
-    return filters
+    // The knowledge bases to search go with the filters, only when there is
+    // more than one to choose from
+    const knowledgeBases: ExtraData[] = hasAdditionalKnowledgeBases()
+      ? [
+          {
+            type: 'json',
+            name: 'knowledgeBases',
+            source: {
+              type: 'json',
+              mediaType: 'application/json',
+              data: JSON.stringify(knowledgeBaseKeys),
+            },
+          },
+        ]
+      : [];
+    const filterData = filters
       .map((f, index) =>
         RetrievalFilterLabelToRetrievalFilter(
           f,
@@ -250,7 +281,8 @@ const RagKnowledgeBasePage: React.FC = () => {
             },
           }) as ExtraData
       );
-  }, [filters]);
+    return [...filterData, ...knowledgeBases];
+  }, [filters, knowledgeBaseKeys]);
 
   const onSend = useCallback(() => {
     setFollowing(true);
@@ -296,8 +328,9 @@ const RagKnowledgeBasePage: React.FC = () => {
     clear();
     setContent('');
     setFilters(userDefinedExplicitFilters.map(() => null));
+    setKnowledgeBaseKeys(allKnowledgeBaseKeys());
     setSessionId(undefined);
-  }, [clear, setContent, setFilters, setSessionId]);
+  }, [clear, setContent, setFilters, setKnowledgeBaseKeys, setSessionId]);
 
   const onEdit = useCallback(
     (modifiedPrompt: string) => {
@@ -541,6 +574,20 @@ const RagKnowledgeBasePage: React.FC = () => {
           setShowSetting(false);
         }}
         title={t('chat.advanced_options')}>
+        {hasAdditionalKnowledgeBases() && (
+          <ExpandableField
+            label={t('rag.knowledge_bases')}
+            className="relative mb-4 w-full"
+            defaultOpened={true}>
+            <p className="mb-2 text-sm text-gray-600">
+              {t('rag.knowledge_bases_description')}
+            </p>
+            <KbSelector
+              selected={knowledgeBaseKeys}
+              onChange={setKnowledgeBaseKeys}
+            />
+          </ExpandableField>
+        )}
         {userDefinedExplicitFilters.length > 0 && (
           <ExpandableField
             label={t('rag.filter')}

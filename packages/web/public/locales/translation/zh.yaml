@@ -627,6 +627,8 @@ optimizePrompt:
   title: 提示优化
 rag:
   can_add_filters: 可以通过自定义添加过滤器。
+  default_knowledge_base: 默认
+  default_knowledge_base_description: 此部署的默认知识库
   errorRetrieval: >-
     无法从Kendra获取参考文档。请确认以下内容： - Amazon Kendra索引创建的计划时间已过，且索引创建已有足够时间 - Amazon
     Kendra索引删除的计划时间尚未到达
@@ -641,6 +643,8 @@ rag:
       检索时发生错误。请确认以下内容：
       - cdk.json中指定的embeddingModelId是否在Amazon Bedrock ({{region}}) 中启用
     retrieving: 正在从Knowledge Base获取参考文档...
+  knowledge_bases: 知识库
+  knowledge_bases_description: 选择要搜索的知识库。至少保留一个处于选中状态。
   noDocuments: >-
     未找到参考文档。请确认以下内容： - 目标文档是否已添加到Amazon Kendra的数据源中 - Amazon Kendra的数据源是否已同步 -
     尝试改变输入表达方式

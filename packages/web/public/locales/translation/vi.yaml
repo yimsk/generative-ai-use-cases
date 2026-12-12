@@ -722,6 +722,8 @@ optimizePrompt:
   title: Tối ưu hóa prompt
 rag:
   can_add_filters: có thể thêm bộ lọc bằng cách tùy chỉnh.
+  default_knowledge_base: Mặc định
+  default_knowledge_base_description: Cơ sở tri thức mặc định của bản triển khai này
   errorRetrieval: >-
     Không thể lấy tài liệu tham khảo từ Kendra. Vui lòng kiểm tra các điều sau:
     - Đã hết thời gian lên lịch tạo chỉ mục Amazon Kendra và đã có đủ thời gian để tạo chỉ mục
@@ -741,6 +743,8 @@ rag:
       - embeddingModelId được chỉ định trong cdk.json có được kích hoạt trong 
       Amazon Bedrock ({{region}}) không
     retrieving: Đang lấy tài liệu tham khảo từ Knowledge Base...
+  knowledge_bases: Cơ sở tri thức
+  knowledge_bases_description: Chọn các cơ sở tri thức để tìm kiếm. Luôn giữ ít nhất một cơ sở được chọn.
   noDocuments: >-
     Không tìm thấy tài liệu tham khảo. Vui lòng kiểm tra các điều sau:
     - Tài liệu mục tiêu đã được thêm vào nguồn dữ liệu của Amazon Kendra chưa

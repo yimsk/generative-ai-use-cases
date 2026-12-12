@@ -1048,6 +1048,8 @@ optimizePrompt:
   title: Prompt Optimization
 rag:
   can_add_filters: .
+  default_knowledge_base: Default
+  default_knowledge_base_description: The default knowledge base of this deployment
   errorRetrieval: >-
     Failed to retrieve reference documents from Kendra. Please consider the
     following actions:
@@ -1076,6 +1078,8 @@ rag:
       - Verify that the embeddingModelId specified in cdk.json is enabled in
       Amazon Bedrock ({{region}})
     retrieving: Retrieving reference documents from Knowledge Base...
+  knowledge_bases: Knowledge bases
+  knowledge_bases_description: Choose the knowledge bases to search. At least one stays selected.
   noDocuments: >-
     No reference documents found. Please consider the following actions:
 

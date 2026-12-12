@@ -14,6 +14,8 @@ import {
 import {
   ApiInterface,
   Model,
+  RequestMetadata,
+  StreamingChunk,
   UnrecordedMessage,
 } from 'generative-ai-use-cases';
 import {
@@ -26,6 +28,16 @@ import { classifyStreamingError } from './streamingError';
 import { verifyToken } from './auth';
 import { initBedrockAgentRuntimeClient } from './bedrockClient';
 import { knowledgeBaseRetrievalConfiguration } from './knowledgeBaseRetrieval';
+import bedrockApi from './bedrockApi';
+import {
+  KnowledgeBaseEntry,
+  KnowledgeBasePassage,
+  MULTI_KNOWLEDGE_BASE_MAX_RESULTS,
+  MULTI_KNOWLEDGE_BASE_RESULTS_PER_KNOWLEDGE_BASE,
+  hasAdditionalKnowledgeBases,
+  retrieveFromKnowledgeBases,
+  selectKnowledgeBases,
+} from './knowledgeBases';
 
 const MODEL_REGION = process.env.MODEL_REGION as string;
 
@@ -151,7 +163,7 @@ const getExplicitFilters = async (
   const lastMessage = messages[messages.length - 1];
   if (lastMessage?.extraData) {
     userDefinedExplicitFilters = lastMessage.extraData
-      .filter((extra) => extra.type === 'json')
+      .filter((extra) => extra.type === 'json' && extra.name === 'filter')
       .map((extra) => JSON.parse(extra.source.data) as RetrievalFilter);
   }
 
@@ -164,6 +176,50 @@ const getExplicitFilters = async (
   if (aggregatedFilters.length === 1) return aggregatedFilters[0];
   return { andAll: aggregatedFilters };
 };
+
+/**
+ * The knowledge bases the user picked, from the `knowledgeBases` entry of
+ * the last message. Without one, the primary knowledge base.
+ */
+const getSelectedKnowledgeBases = (
+  messages: UnrecordedMessage[]
+): KnowledgeBaseEntry[] => {
+  const entry = messages[messages.length - 1]?.extraData?.find(
+    (extra) => extra.type === 'json' && extra.name === 'knowledgeBases'
+  );
+  let keys: string[] | undefined;
+  try {
+    const parsed: unknown = entry ? JSON.parse(entry.source.data) : undefined;
+    if (
+      Array.isArray(parsed) &&
+      parsed.every((key) => typeof key === 'string')
+    ) {
+      keys = parsed;
+    }
+  } catch {
+    keys = undefined;
+  }
+  return selectKnowledgeBases(keys);
+};
+
+// With additional knowledge bases, a footnote names the knowledge base of
+// its source
+const footnoteTitle = (title: string, label: string | undefined): string =>
+  label && hasAdditionalKnowledgeBases() ? `${label}: ${title}` : title;
+
+// The knowledge base a managed result came from: its retriever is named by
+// the knowledge base's id or ARN
+const knowledgeBaseOfRetriever = (
+  knowledgeBases: KnowledgeBaseEntry[],
+  identifier: string | undefined
+): KnowledgeBaseEntry | undefined =>
+  identifier
+    ? knowledgeBases.find(
+        (kb) =>
+          kb.knowledgeBaseId === identifier ||
+          identifier.endsWith(`/${kb.knowledgeBaseId}`)
+      )
+    : undefined;
 
 const getRerankingModelArn = (): string | undefined => {
   if (!process.env.RERANKING_MODEL_ID) return undefined;
@@ -216,8 +272,11 @@ const MANAGED_MAX_AGENT_ITERATION = 3;
 async function* invokeManagedKnowledgeBase(
   model: Model,
   messages: UnrecordedMessage[],
-  explicitFilters: RetrievalFilter | undefined
+  explicitFilters: RetrievalFilter | undefined,
+  knowledgeBases: KnowledgeBaseEntry[]
 ) {
+  // With additional knowledge bases the model is told what each one holds
+  const describe = hasAdditionalKnowledgeBases();
   const rerankingModelArn = getRerankingModelArn();
   const guardrail = getGuardrailConfig();
   const command = new AgenticRetrieveStreamCommand({
@@ -232,18 +291,17 @@ async function* invokeManagedKnowledgeBase(
         role: message.role as 'user' | 'assistant',
         content: { text: message.content },
       })),
-    retrievers: [
-      {
-        configuration: {
-          knowledgeBase: {
-            knowledgeBaseId: process.env.KNOWLEDGE_BASE_ID,
-            ...(explicitFilters && {
-              retrievalOverrides: { filter: explicitFilters },
-            }),
-          },
+    retrievers: knowledgeBases.map((kb) => ({
+      ...(describe && { description: `${kb.label}: ${kb.description}` }),
+      configuration: {
+        knowledgeBase: {
+          knowledgeBaseId: kb.knowledgeBaseId,
+          ...(explicitFilters && {
+            retrievalOverrides: { filter: explicitFilters },
+          }),
         },
       },
-    ],
+    })),
     agenticRetrieveConfiguration: {
       foundationModelType: 'CUSTOM',
       foundationModelConfiguration: {
@@ -316,7 +374,13 @@ async function* invokeManagedKnowledgeBase(
         if (sources[refUrl] === undefined) {
           sources[refUrl] = {
             refId: Object.keys(sources).length,
-            title: resolveDisplayTitle(ref, url),
+            title: footnoteTitle(
+              resolveDisplayTitle(ref, url),
+              knowledgeBaseOfRetriever(
+                knowledgeBases,
+                result.sourceRetriever?.identifier
+              )?.label
+            ),
             pageNumber,
           };
         }
@@ -337,6 +401,169 @@ async function* invokeManagedKnowledgeBase(
   }
 }
 
+// Earlier answers carry footnotes; the model is given them without
+const stripFootnotes = (text: string): string =>
+  text
+    .replace(/\n?\[\^\d+\]:[^\n]*/g, '')
+    .replace(/\[\^\d+\]/g, '')
+    .trim();
+
+const MULTI_KNOWLEDGE_BASE_INSTRUCTIONS = `Answer the user's question using only the search results above. Right after each sentence that uses a search result, write the number of that result as [^n], for example [^0] or [^0][^2]. Do not write a list of sources at the end; it is added for you. If the search results do not answer the question, say that you could not find the answer.`;
+
+/**
+ * The answer from several knowledge bases. RetrieveAndGenerate takes only
+ * one, so each is searched with Retrieve, the passages are merged, and the
+ * model writes the answer through Converse with numbered citations. These
+ * are rewritten to footnotes like those of RetrieveAndGenerate.
+ */
+async function* invokeAcrossKnowledgeBases(
+  model: Model,
+  messages: UnrecordedMessage[],
+  knowledgeBases: KnowledgeBaseEntry[],
+  explicitFilters: RetrievalFilter | undefined,
+  promptBase: string,
+  id: string,
+  idToken?: string,
+  requestMetadata?: RequestMetadata
+) {
+  const conversation = messages.filter(
+    (message) => message.role === 'user' || message.role === 'assistant'
+  );
+  const passages: KnowledgeBasePassage[] = await retrieveFromKnowledgeBases(
+    knowledgeBases,
+    {
+      query: conversation[conversation.length - 1]?.content ?? '',
+      numberOfResults: MULTI_KNOWLEDGE_BASE_RESULTS_PER_KNOWLEDGE_BASE,
+      maxResults: MULTI_KNOWLEDGE_BASE_MAX_RESULTS,
+      filter: explicitFilters,
+      implicitFilterConfiguration: getImplicitFilters(),
+      rerankingModelArn: getRerankingModelArn(),
+      region: MODEL_REGION,
+    }
+  );
+
+  const results = passages.map((passage) => {
+    const ref = passage as RetrievedReference;
+    const url = resolveSourceUrl(ref);
+    const page = ref.metadata?.['x-amz-bedrock-kb-document-page-number'];
+    const pageNumber = page === undefined ? undefined : String(page);
+    return {
+      text: passage.content?.text ?? '',
+      label: passage.knowledgeBase.label,
+      title: url ? resolveDisplayTitle(ref, url) : 'document',
+      url: url ? buildRefUrl(ref, url, pageNumber) : undefined,
+      pageNumber,
+    };
+  });
+
+  const system = `${promptBase}
+
+The current time is ${new Date().toISOString()}.
+
+Here are the search results in numbered order:
+<search_results>
+${results
+  .map(
+    (result, index) => `<search_result number="${index}">
+<source>${result.label}: ${result.title}</source>
+<text>${result.text}</text>
+</search_result>`
+  )
+  .join('\n')}
+</search_results>
+
+${MULTI_KNOWLEDGE_BASE_INSTRUCTIONS}`;
+
+  // Footnotes are numbered by source, in the order they are first cited
+  const sources: {
+    [url: string]: { refId: number; title: string; pageNumber?: string };
+  } = {};
+  const footnoteMark = (resultNumber: number): string => {
+    const result = results[resultNumber];
+    if (!result?.url) return '';
+    if (sources[result.url] === undefined) {
+      sources[result.url] = {
+        refId: Object.keys(sources).length,
+        title: footnoteTitle(result.title, result.label),
+        pageNumber: result.pageNumber,
+      };
+    }
+    return `[^${sources[result.url].refId}]`;
+  };
+
+  // A citation may be split over chunks, so a trailing `[` that may start
+  // one is held back until the next chunk
+  let pending = '';
+  const rewrite = (text: string, final: boolean): string => {
+    pending += text;
+    let cut = pending.length;
+    const open = pending.lastIndexOf('[');
+    if (
+      !final &&
+      open !== -1 &&
+      !pending.slice(open).includes(']') &&
+      pending.length - open < 12
+    ) {
+      cut = open;
+    }
+    const ready = pending.slice(0, cut);
+    pending = pending.slice(cut);
+    return ready.replace(/\[\^(\d+)\]/g, (_, n: string) =>
+      footnoteMark(Number(n))
+    );
+  };
+  let finished = false;
+  function* finish() {
+    if (finished) return;
+    finished = true;
+    const rest = rewrite('', true);
+    if (rest) yield streamingChunk({ text: rest });
+    for (const [url, { refId, title, pageNumber }] of Object.entries(sources)) {
+      yield streamingChunk({
+        text: `\n[^${refId}]: [${title}${pageNumber ? `(${pageNumber} page)` : ''}](${url})`,
+      });
+    }
+  }
+
+  let failed = false;
+  for await (const line of bedrockApi.invokeStream(
+    {
+      type: 'bedrock',
+      modelId: model.modelId,
+      region: model.region,
+      modelParameters: model.modelParameters,
+    },
+    [
+      { role: 'system', content: system },
+      ...conversation.map((message) => ({
+        role: message.role,
+        content:
+          message.role === 'assistant'
+            ? stripFootnotes(message.content)
+            : message.content,
+      })),
+    ],
+    id,
+    idToken,
+    requestMetadata
+  )) {
+    const chunk = JSON.parse(line) as StreamingChunk;
+    if (chunk.stopReason === 'error') {
+      failed = true;
+      yield line;
+    } else if (chunk.stopReason) {
+      yield* finish();
+      yield line;
+    } else if (chunk.text) {
+      const text = rewrite(chunk.text, false);
+      yield streamingChunk({ ...chunk, text });
+    } else {
+      yield line;
+    }
+  }
+  if (!failed) yield* finish();
+}
+
 const bedrockKbApi: ApiInterface = {
   invoke: async () => {
     throw new Error('Not Implemented');
@@ -345,13 +572,20 @@ const bedrockKbApi: ApiInterface = {
     model: Model,
     messages: UnrecordedMessage[],
     id: string,
-    idToken?: string
+    idToken?: string,
+    requestMetadata?: RequestMetadata
   ) {
     try {
       const explicitFilters = await getExplicitFilters(messages, idToken);
+      const knowledgeBases = getSelectedKnowledgeBases(messages);
 
       if (MANAGED_KNOWLEDGE_BASE) {
-        yield* invokeManagedKnowledgeBase(model, messages, explicitFilters);
+        yield* invokeManagedKnowledgeBase(
+          model,
+          messages,
+          explicitFilters,
+          knowledgeBases
+        );
         return;
       }
 
@@ -378,6 +612,21 @@ $output_format_instructions$`;
             .trim()
         : "You are a helpful assistant. Answer the user's question based on the search results.";
 
+      if (knowledgeBases.length > 1) {
+        yield* invokeAcrossKnowledgeBases(
+          model,
+          messages,
+          knowledgeBases,
+          explicitFilters,
+          promptBase,
+          id,
+          idToken,
+          requestMetadata
+        );
+        return;
+      }
+      const [knowledgeBase] = knowledgeBases;
+
       const generationConfiguration = {
         promptTemplate: {
           textPromptTemplate: promptBase + citationSuffix,
@@ -393,7 +642,7 @@ $output_format_instructions$`;
         retrieveAndGenerateConfiguration: {
           type: 'KNOWLEDGE_BASE',
           knowledgeBaseConfiguration: {
-            knowledgeBaseId: process.env.KNOWLEDGE_BASE_ID,
+            knowledgeBaseId: knowledgeBase.knowledgeBaseId,
             modelArn: model.modelId,
             generationConfiguration,
             retrievalConfiguration: knowledgeBaseRetrievalConfiguration({
@@ -468,7 +717,10 @@ $output_format_instructions$`;
               sources[refUrl] = {
                 refId: Object.keys(sources).length,
                 ref,
-                displayTitle: resolveDisplayTitle(ref, url),
+                displayTitle: footnoteTitle(
+                  resolveDisplayTitle(ref, url),
+                  knowledgeBase.label
+                ),
                 pageNumber,
               };
             }

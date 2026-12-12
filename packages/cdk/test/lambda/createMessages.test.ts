@@ -417,4 +417,68 @@ describe('createMessages Lambda handler', () => {
     // Restore the spy
     consoleErrorSpy.mockRestore();
   });
+  describe('knowledge base selection of the RAG chat', () => {
+    const selection = (data: string): ToBeRecordedMessage[] => [
+      {
+        messageId: 'msg123',
+        role: 'user',
+        content: 'Hello, world!',
+        usecase: 'rag-knowledge-base',
+        extraData: [
+          {
+            type: 'json',
+            name: 'knowledgeBases',
+            source: { type: 'json', mediaType: 'application/json', data },
+          },
+        ],
+      },
+    ];
+
+    beforeEach(() => {
+      mockedFindChatById.mockResolvedValue({
+        id: 'user#testUser',
+        createdDate: '1234567890',
+        chatId: 'chat#chat123',
+        usecase: '',
+        title: '',
+        updatedDate: '',
+      });
+      mockedBatchCreateMessages.mockResolvedValue([]);
+    });
+
+    test('accepts a list of keys', async () => {
+      const result = await invokeHandler(
+        handler,
+        createAPIGatewayProxyEvent(
+          { messages: selection(JSON.stringify(['default', 'kb1'])) },
+          'chat123',
+          'testUser'
+        )
+      );
+      expect(result.statusCode).toBe(200);
+    });
+
+    test.each([
+      ['not JSON', '[default'],
+      ['not a list', JSON.stringify({ keys: ['default'] })],
+      ['not strings', JSON.stringify([1])],
+      ['an empty key', JSON.stringify([''])],
+      ['a long key', JSON.stringify(['k'.repeat(33)])],
+      [
+        'too many keys',
+        JSON.stringify(Array.from({ length: 21 }, (_, i) => `kb${i}`)),
+      ],
+    ])('rejects %s', async (_, data) => {
+      const result = await invokeHandler(
+        handler,
+        createAPIGatewayProxyEvent(
+          { messages: selection(data) },
+          'chat123',
+          'testUser'
+        )
+      );
+      expect(result.statusCode).toBe(400);
+      expect(mockedBatchCreateMessages).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -893,6 +893,8 @@ optimizePrompt:
   title: プロンプト最適化
 rag:
   can_add_filters: をカスタマイズすることでフィルターを追加できます。
+  default_knowledge_base: 既定
+  default_knowledge_base_description: このデプロイの既定のナレッジベース
   errorRetrieval: >-
     Kendra から参考ドキュメントを取得できませんでした。以下をご確認ください： - Amazon Kendra
     インデックス作成のスケジュール時間が経過し、インデックス作成に十分な時間が経過したか - Amazon Kendra
@@ -910,6 +912,8 @@ rag:
       - cdk.json で指定された embeddingModelId が Amazon Bedrock ({{region}})
       で有効になっているか
     retrieving: Knowledge Base から参考ドキュメントを取得しています...
+  knowledge_bases: ナレッジベース
+  knowledge_bases_description: 検索するナレッジベースを選びます。少なくとも 1 つは選んだままになります。
   noDocuments: >-
     参考ドキュメントが見つかりませんでした。以下をご確認ください： - 対象ドキュメントが Amazon Kendra のデータソースに追加されているか -
     Amazon Kendra のデータソースが同期されているか - 入力の表現を変えてみてください

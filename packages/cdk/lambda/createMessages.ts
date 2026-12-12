@@ -98,17 +98,51 @@ const isValidFilterExtraData = (extra: ExtraData): boolean => {
   }
 };
 
+// The knowledge bases a RAG chat message searched: a short list of keys
+const MAX_KNOWLEDGE_BASE_KEYS = 20;
+const MAX_KNOWLEDGE_BASE_KEY_LENGTH = 32;
+
+const isValidKnowledgeBasesExtraData = (extra: ExtraData): boolean => {
+  if (
+    extra.type !== 'json' ||
+    extra.name !== 'knowledgeBases' ||
+    extra.source.type !== 'json' ||
+    extra.source.mediaType !== 'application/json'
+  ) {
+    return false;
+  }
+
+  try {
+    const keys: unknown = JSON.parse(extra.source.data);
+    return (
+      Array.isArray(keys) &&
+      keys.length <= MAX_KNOWLEDGE_BASE_KEYS &&
+      keys.every(
+        (key) =>
+          typeof key === 'string' &&
+          key.length > 0 &&
+          key.length <= MAX_KNOWLEDGE_BASE_KEY_LENGTH
+      )
+    );
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Shape check for one `extraData` entry. Returns the file bucket key for an
  * S3 entry (checked against the sender afterwards), null for a valid filter
- * entry, and false for anything else.
+ * or knowledge base selection entry, and false for anything else.
  */
 const checkExtraData = (
   extra: ExtraData,
   bucketName: string
 ): string | null | false => {
   if (extra?.source?.type === 'json') {
-    return isValidFilterExtraData(extra) ? null : false;
+    return isValidFilterExtraData(extra) ||
+      isValidKnowledgeBasesExtraData(extra)
+      ? null
+      : false;
   }
 
   if (

@@ -598,6 +598,8 @@ optimizePrompt:
   title: 프롬프트 최적화
 rag:
   can_add_filters: .
+  default_knowledge_base: 기본
+  default_knowledge_base_description: 이 배포의 기본 지식 베이스
   errorRetrieval: >-
     Kendra에서 참조 문서를 검색하지 못했습니다. 다음 사항을 확인해주세요:
 
@@ -622,6 +624,8 @@ rag:
       - cdk.json에 지정된 embeddingModelId가 Amazon Bedrock ({{region}})에서
       활성화되었는지
     retrieving: Knowledge Base에서 참조 문서를 검색하는 중...
+  knowledge_bases: 지식 베이스
+  knowledge_bases_description: 검색할 지식 베이스를 선택합니다. 최소 하나는 선택된 상태로 유지됩니다.
   noDocuments: >-
     참조 문서를 찾을 수 없습니다. 다음 사항을 확인해주세요:
 
