@@ -295,7 +295,7 @@ const envs: Record<string, Partial<StackInput>> = {
 ```
 
 - `label` (required, unique) and `description` are shown to users when they pick knowledge bases, and are given to the model and to agents so that they can choose. The primary knowledge base is shown as "Default".
-- An entry with `id` uses that existing knowledge base. An entry without `id` creates a knowledge base like the primary one, in the stack `RagKnowledgeBaseStack<env>Additional<n>` in `modelRegion` (`<n>` is the position of the entry, from 1). No sample documents are added to it.
+- An entry with `id` uses that existing knowledge base. An entry without `id` creates a knowledge base like the primary one, in the stack `RagKnowledgeBaseStackAdditional<n><env>` in `modelRegion` (`<n>` is the position of the entry, from 1). No sample documents are added to it.
 - Every knowledge base must use the same storage type as `ragKnowledgeBaseStorageType`, including those given by `id`.
 - Entries are identified by their position. Add new entries at the end, and do not remove or reorder existing ones: that would point an existing key (and the agents that use it) at another knowledge base, and an entry without `id` that moves gets a new stack.
 - The metadata filters (`hiddenStaticExplicitFilters`, the filters from the user's attributes and those picked in the RAG chat) apply to every knowledge base.

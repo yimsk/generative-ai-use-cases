@@ -284,7 +284,7 @@ const envs: Record<string, Partial<StackInput>> = {
 ```
 
 - `label`(필수, 중복 불가)과 `description`은 사용자가 지식 베이스를 선택하는 화면에 표시되며, 모델과 에이전트가 지식 베이스를 고를 때에도 전달됩니다. 기본 지식 베이스는 "기본"으로 표시됩니다.
-- `id`가 있는 항목은 해당 기존 지식 베이스를 사용합니다. `id`가 없는 항목은 기본 지식 베이스와 같은 구성의 지식 베이스를 `modelRegion`의 스택 `RagKnowledgeBaseStack<env>Additional<n>`에 생성합니다(`<n>`은 항목의 위치이며 1부터 셉니다). 샘플 문서는 추가되지 않습니다.
+- `id`가 있는 항목은 해당 기존 지식 베이스를 사용합니다. `id`가 없는 항목은 기본 지식 베이스와 같은 구성의 지식 베이스를 `modelRegion`의 스택 `RagKnowledgeBaseStackAdditional<n><env>`에 생성합니다(`<n>`은 항목의 위치이며 1부터 셉니다). 샘플 문서는 추가되지 않습니다.
 - `id`로 지정한 것을 포함해 모든 지식 베이스는 `ragKnowledgeBaseStorageType`과 같은 스토리지 유형이어야 합니다.
 - 항목은 위치로 식별됩니다. 새 항목은 끝에 추가하고, 기존 항목을 삭제하거나 순서를 바꾸지 마세요. 기존 키(와 이를 사용하는 에이전트)가 다른 지식 베이스를 가리키게 되며, 위치가 바뀐 `id` 없는 항목은 새 스택이 됩니다.
 - 메타데이터 필터(`hiddenStaticExplicitFilters`, 사용자 속성으로 만드는 필터, RAG 채팅에서 선택한 필터)는 모든 지식 베이스에 적용됩니다.
