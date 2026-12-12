@@ -94,7 +94,7 @@ export const createStacks = (app: cdk.App, params: ProcessedStackInput) => {
       }
       const stack = new RagKnowledgeBaseStack(
         app,
-        `RagKnowledgeBaseStack${params.env}Additional${index + 1}`,
+        `RagKnowledgeBaseStackAdditional${index + 1}${params.env}`,
         {
           env: {
             account: params.account,
