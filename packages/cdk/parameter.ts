@@ -30,6 +30,20 @@ const envs: Record<string, Partial<StackInput>> = {
   prod: {
     // Parameters for production environment
   },
+  crew: {
+    account: '419109631005',
+    region: 'us-west-2',
+    modelRegion: 'us-west-2',
+    selfSignUpEnabled: false,
+    ragKnowledgeBaseEnabled: true,
+    ragKnowledgeBaseStorageType: 's3vectors',
+    ragKnowledgeBaseAdditional: [
+      { label: 'Common', description: 'Documents shared by all teams' },
+    ],
+    agentBuilderEnabled: true,
+    createGenericAgentCoreRuntime: true,
+    speechToSpeechModelIds: [],
+  },
   // If you need other environments, customize them as needed
 };
 
