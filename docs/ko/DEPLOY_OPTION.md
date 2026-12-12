@@ -263,6 +263,35 @@ chunkingConfiguration: {
 
 그런 다음 [변경사항 적용을 위한 Knowledge Base 또는 OpenSearch Service 재생성](./DEPLOY_OPTION.md#변경사항-적용을-위한-knowledge-base-또는-opensearch-service-재생성) 장을 참조하여 변경사항을 적용합니다.
 
+#### 여러 Knowledge Base 사용
+
+위의 Knowledge Base(기본 지식 베이스) 외에 RAG 채팅과 Agent Builder 에이전트가 검색할 지식 베이스를 추가할 수 있습니다. `ragKnowledgeBaseAdditional`에 나열합니다. (기본값은 `[]`. `ragKnowledgeBaseEnabled: true`가 필요합니다)
+
+**[parameter.ts](/packages/cdk/parameter.ts) 편집**
+
+```typescript
+// parameter.ts
+const envs: Record<string, Partial<StackInput>> = {
+  dev: {
+    ragKnowledgeBaseEnabled: true,
+    ragKnowledgeBaseStorageType: 's3vectors',
+    ragKnowledgeBaseAdditional: [
+      { label: '공통', description: '법령과 가이드라인', id: 'XXXXXXXXXX' },
+      { label: '부서', description: '부서의 업무 절차서' },
+    ],
+  },
+};
+```
+
+- `label`(필수, 중복 불가)과 `description`은 사용자가 지식 베이스를 선택하는 화면에 표시되며, 모델과 에이전트가 지식 베이스를 고를 때에도 전달됩니다. 기본 지식 베이스는 "기본"으로 표시됩니다.
+- `id`가 있는 항목은 해당 기존 지식 베이스를 사용합니다. `id`가 없는 항목은 기본 지식 베이스와 같은 구성의 지식 베이스를 `modelRegion`의 스택 `RagKnowledgeBaseStack<env>Additional<n>`에 생성합니다(`<n>`은 항목의 위치이며 1부터 셉니다). 샘플 문서는 추가되지 않습니다.
+- `id`로 지정한 것을 포함해 모든 지식 베이스는 `ragKnowledgeBaseStorageType`과 같은 스토리지 유형이어야 합니다.
+- 항목은 위치로 식별됩니다. 새 항목은 끝에 추가하고, 기존 항목을 삭제하거나 순서를 바꾸지 마세요. 기존 키(와 이를 사용하는 에이전트)가 다른 지식 베이스를 가리키게 되며, 위치가 바뀐 `id` 없는 항목은 새 스택이 됩니다.
+- 메타데이터 필터(`hiddenStaticExplicitFilters`, 사용자 속성으로 만드는 필터, RAG 채팅에서 선택한 필터)는 모든 지식 베이스에 적용됩니다.
+- RAG 채팅에서는 고급 옵션에 지식 베이스 목록이 표시되며, 기본적으로 모두 검색합니다. 하나만 선택하면 이전과 같이 RetrieveAndGenerate로 답변합니다. 여러 개를 선택하면 각각을 Retrieve로 검색해 결과를 합치고(`rerankingModelId`가 있으면 그 모델로 재정렬, 없으면 점수 순), 모델이 이를 바탕으로 답변합니다. 각주에는 출처의 지식 베이스가 표시됩니다.
+- Agent Builder에서는 문서 검색 설정에 에이전트가 검색할 수 있는 지식 베이스 목록이 표시됩니다. 새 에이전트는 모두 검색할 수 있습니다. 이전에 저장한 에이전트는 작성자가 다른 것을 선택할 때까지 기본 지식 베이스만 검색합니다.
+- 데이터 소스는 지식 베이스마다 있습니다. 각 S3 버킷(생성한 것은 해당 스택의 버킷)의 `docs/` 아래에 문서를 두고, 지식 베이스마다 데이터 소스를 동기화하세요.
+
 #### 변경사항 적용을 위한 Knowledge Base 또는 OpenSearch Service 재생성
 
 [Knowledge Base 청킹 전략](./DEPLOY_OPTION.md#청킹-전략-변경) 또는 다음 OpenSearch Service 매개변수의 경우, 변경 후 `npm run cdk:deploy`를 실행해도 변경사항이 반영되지 않습니다:

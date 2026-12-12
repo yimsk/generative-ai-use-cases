@@ -274,6 +274,35 @@ chunkingConfiguration: {
 
 Then, refer to the chapter [Recreating Knowledge Base or OpenSearch Service to apply changes](./DEPLOY_OPTION.md#recreating-knowledge-base-or-opensearch-service-to-apply-changes) to apply the changes.
 
+#### Using multiple Knowledge Bases
+
+Besides the knowledge base above (the primary one), the RAG chat and Agent Builder agents can search more knowledge bases. List them in `ragKnowledgeBaseAdditional`. (Default is `[]`. Requires `ragKnowledgeBaseEnabled: true`)
+
+**Edit [parameter.ts](/packages/cdk/parameter.ts)**
+
+```typescript
+// parameter.ts
+const envs: Record<string, Partial<StackInput>> = {
+  dev: {
+    ragKnowledgeBaseEnabled: true,
+    ragKnowledgeBaseStorageType: 's3vectors',
+    ragKnowledgeBaseAdditional: [
+      { label: 'Shared', description: 'Laws and guidelines', id: 'XXXXXXXXXX' },
+      { label: 'Department', description: 'Procedures of the department' },
+    ],
+  },
+};
+```
+
+- `label` (required, unique) and `description` are shown to users when they pick knowledge bases, and are given to the model and to agents so that they can choose. The primary knowledge base is shown as "Default".
+- An entry with `id` uses that existing knowledge base. An entry without `id` creates a knowledge base like the primary one, in the stack `RagKnowledgeBaseStack<env>Additional<n>` in `modelRegion` (`<n>` is the position of the entry, from 1). No sample documents are added to it.
+- Every knowledge base must use the same storage type as `ragKnowledgeBaseStorageType`, including those given by `id`.
+- Entries are identified by their position. Add new entries at the end, and do not remove or reorder existing ones: that would point an existing key (and the agents that use it) at another knowledge base, and an entry without `id` that moves gets a new stack.
+- The metadata filters (`hiddenStaticExplicitFilters`, the filters from the user's attributes and those picked in the RAG chat) apply to every knowledge base.
+- In the RAG chat, the advanced options list the knowledge bases; all are searched by default. With one selected, the answer comes from RetrieveAndGenerate as before. With several, each is searched with Retrieve, the passages are merged (reranked with `rerankingModelId` when it is set, otherwise ordered by score) and the model answers from them. Footnotes name the knowledge base of each source.
+- In the Agent Builder, the document search setting lists the knowledge bases the agent may search. A new agent may search all of them; an agent saved before searches the primary one until its creator picks others.
+- Each knowledge base has its own data source: upload documents under `docs/` of its S3 bucket (for a created one, the bucket in its stack) and sync its data source separately.
+
 #### Recreating Knowledge Base or OpenSearch Service to apply changes
 
 For [Knowledge Base chunking strategy](./DEPLOY_OPTION.md#changing-chunking-strategy) or the following OpenSearch Service parameters, changes will not be reflected if you run `npm run cdk:deploy` after making changes:

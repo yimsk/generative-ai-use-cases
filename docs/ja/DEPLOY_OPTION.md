@@ -276,6 +276,35 @@ chunkingConfiguration: {
 
 その後、[Knowledge Base や OpenSearch Service を再作成して変更を加える](./DEPLOY_OPTION.md#knowledge-base-や-opensearch-service-を再作成して変更を加える)の章を参照して、変更を加えます。
 
+#### 複数の Knowledge Base を使う
+
+上の Knowledge Base (既定のナレッジベース) のほかに、RAG チャットと Agent Builder のエージェントが検索するナレッジベースを追加できます。`ragKnowledgeBaseAdditional` に並べます。(デフォルトは `[]`。`ragKnowledgeBaseEnabled: true` が必要です)
+
+**[parameter.ts](/packages/cdk/parameter.ts) を編集**
+
+```typescript
+// parameter.ts
+const envs: Record<string, Partial<StackInput>> = {
+  dev: {
+    ragKnowledgeBaseEnabled: true,
+    ragKnowledgeBaseStorageType: 's3vectors',
+    ragKnowledgeBaseAdditional: [
+      { label: '共通', description: '法令とガイドライン', id: 'XXXXXXXXXX' },
+      { label: '部署', description: '部署の手順書' },
+    ],
+  },
+};
+```
+
+- `label` (必須、重複不可) と `description` は、利用者がナレッジベースを選ぶ画面に表示され、モデルとエージェントがナレッジベースを選ぶときにも渡されます。既定のナレッジベースは「既定」と表示されます。
+- `id` を指定したエントリは、その既存のナレッジベースを使います。`id` のないエントリは、既定のナレッジベースと同じ構成のナレッジベースを `modelRegion` のスタック `RagKnowledgeBaseStack<env>Additional<n>` に作ります (`<n>` はエントリの位置で、1 から数えます)。サンプルの文書は入りません。
+- `id` で指定したものも含め、すべてのナレッジベースが `ragKnowledgeBaseStorageType` と同じストレージタイプである必要があります。
+- エントリは位置で識別します。新しいエントリは末尾に追加し、既存のエントリを削除したり並べ替えたりしないでください。既存のキー (と、それを使うエージェント) が別のナレッジベースを指すようになり、位置の変わった `id` のないエントリは新しいスタックになります。
+- メタデータフィルター (`hiddenStaticExplicitFilters`、利用者の属性から作る絞り込み、RAG チャットで選んだ絞り込み) は、すべてのナレッジベースに掛かります。
+- RAG チャットでは、詳細オプションにナレッジベースの一覧が表示され、既定ではすべてを検索します。1 つだけ選んだときは、これまでどおり RetrieveAndGenerate で答えます。複数選んだときは、それぞれを Retrieve で検索して結果をまとめ (`rerankingModelId` があればそのモデルで並べ替え、なければスコア順)、モデルがそれをもとに答えます。脚注には出典のナレッジベースが表示されます。
+- Agent Builder では、社内文書の検索の設定に、エージェントが検索できるナレッジベースの一覧が表示されます。新しいエージェントはすべてを検索できます。以前に保存したエージェントは、作成者がほかを選ぶまで既定のナレッジベースだけを検索します。
+- データソースはナレッジベースごとにあります。それぞれの S3 バケット (作ったものはそのスタックのバケット) の `docs/` 以下に文書を置き、ナレッジベースごとにデータソースを同期してください。
+
 #### Binary Vector Embedding を有効化
 
 [Binary Vector Embedding 機能](https://aws.amazon.com/jp/blogs/machine-learning/build-cost-effective-rag-applications-with-binary-embeddings-in-amazon-titan-text-embeddings-v2-amazon-opensearch-serverless-and-amazon-bedrock-knowledge-bases/) を有効化できます。Binary Vector Embedding は float（浮動小数点 32 bit）で表現していたベクトルデータを、binary（1 bit）で表現する機能です。バイナリ埋め込みは、ストレージ効率、計算速度、およびスケーラビリティに大きなメリットをもたらします。
