@@ -48,8 +48,11 @@ const unsupportedOnManaged: RetrievalFilterOperator[] = [
   'startsWith',
   'stringContains',
 ];
-const operatorsFor = (type: FilterType): RetrievalFilterOperator[] =>
-  managedKnowledgeBase
+const operatorsFor = (
+  type: FilterType,
+  managed: boolean
+): RetrievalFilterOperator[] =>
+  managed
     ? allowedOperators[type].filter((op) => !unsupportedOnManaged.includes(op))
     : allowedOperators[type];
 
@@ -57,18 +60,20 @@ const KbFilterFormElement: React.FC<{
   filterConfig: ExplicitFilterConfiguration;
   filter: RetrievalFilterLabel | null;
   setFilter: (f: RetrievalFilterLabel | null) => void;
-}> = ({ filterConfig, filter, setFilter }) => {
+  // A managed knowledge base gets this filter
+  managed: boolean;
+}> = ({ filterConfig, filter, setFilter, managed }) => {
   const defaultOperator = useMemo(
-    () => operatorsFor(filterConfig.type)[0],
-    [filterConfig.type]
+    () => operatorsFor(filterConfig.type, managed)[0],
+    [filterConfig.type, managed]
   );
   const operatorOptions = useMemo(
     () =>
-      operatorsFor(filterConfig.type).map((op) => ({
+      operatorsFor(filterConfig.type, managed).map((op) => ({
         label: op,
         value: op,
       })),
-    [filterConfig.type]
+    [filterConfig.type, managed]
   );
   const [operator, attribute] = useMemo(
     () =>
@@ -84,7 +89,7 @@ const KbFilterFormElement: React.FC<{
   );
   // A managed knowledge base has no boolean metadata, so it has nothing for a
   // boolean filter to match
-  if (managedKnowledgeBase && filterConfig.type === 'BOOLEAN') {
+  if (managed && filterConfig.type === 'BOOLEAN') {
     return null;
   }
 
@@ -226,7 +231,10 @@ export const KbFilter: React.FC<{
   filterConfigs: ExplicitFilterConfiguration[];
   filters: (RetrievalFilterLabel | null)[];
   setFilters: (f: (RetrievalFilterLabel | null)[]) => void;
-}> = ({ filterConfigs, filters, setFilters }) => {
+  // For each filter, whether a managed knowledge base gets it (by default,
+  // whether the knowledge base of this deployment is managed)
+  managed?: boolean[];
+}> = ({ filterConfigs, filters, setFilters, managed }) => {
   return (
     <div>
       {filterConfigs.map(
@@ -237,6 +245,7 @@ export const KbFilter: React.FC<{
               <KbFilterFormElement
                 filterConfig={filterConfig}
                 filter={filters[index]}
+                managed={managed?.[index] ?? managedKnowledgeBase}
                 setFilter={(f: RetrievalFilterLabel | null) => {
                   const newFilters = [...filters];
                   newFilters[index] = f;

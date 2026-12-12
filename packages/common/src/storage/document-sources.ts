@@ -18,6 +18,9 @@ export type DocumentSource = {
   kind: DocumentSourceKind;
   bucket: string;
   prefix: string;
+  // The knowledge base of a `knowledgeBase` source, for one of
+  // ragKnowledgeBaseAdditional; without it, the primary one
+  knowledgeBaseKey?: string;
 };
 
 /** Metadata sidecar of a Knowledge Base document (`<key>.metadata.json`). */

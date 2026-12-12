@@ -22,7 +22,7 @@ import { RagPageQueryParams } from '../@types/navigate';
 import { MODELS } from '../hooks/useModel';
 import queryString from 'query-string';
 import { getPrompter } from '../prompts';
-import { userDefinedExplicitFilters } from '@generative-ai-use-cases/common';
+import { explicitFilterDefinitions } from '@generative-ai-use-cases/common';
 import { RetrievalFilter } from '@aws-sdk/client-bedrock-agent-runtime';
 import { RetrievalFilterLabel } from '../components/KbFilter';
 import {
@@ -33,9 +33,17 @@ import {
 import { Option, SelectValue } from '../components/FilterSelect';
 import { useTranslation } from 'react-i18next';
 import {
+  additionalKnowledgeBases,
   allKnowledgeBaseKeys,
   hasAdditionalKnowledgeBases,
+  knowledgeBaseStorageType,
+  selectableFilterDefinitions,
 } from '../utils/knowledgeBases';
+
+// The value of each filter of all knowledge bases (explicitFilterDefinitions),
+// none picked
+const noFilters = (): (RetrievalFilterLabel | null)[] =>
+  explicitFilterDefinitions(allKnowledgeBaseKeys()).map(() => null);
 
 type StateType = {
   sessionId: string | undefined;
@@ -59,7 +67,7 @@ const useRagKnowledgeBasePageState = create<StateType>((set) => {
   return {
     sessionId: undefined, // Set initial value to null because RetrieveAndGenerate does not allow sessionId to be specified on the app side
     content: '',
-    filters: userDefinedExplicitFilters.map(() => null),
+    filters: noFilters(),
     knowledgeBaseKeys: allKnowledgeBaseKeys(),
     inputSystemContext: '',
     saveSystemContext: '',
@@ -241,6 +249,26 @@ const RagKnowledgeBasePage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [availableModels, search, setContent]);
 
+  // The filters of the selected knowledge bases; with additional knowledge
+  // bases, one that only some of them define names them
+  const selectableFilters = useMemo(
+    () => selectableFilterDefinitions(knowledgeBaseKeys),
+    [knowledgeBaseKeys]
+  );
+  const shownFilterConfigs = useMemo(() => {
+    const labelOf = (key: string) =>
+      additionalKnowledgeBases().find((kb) => kb.key === key)?.label ??
+      t('rag.default_knowledge_base');
+    return selectableFilters.map(({ config, knowledgeBaseKeys: keys }) =>
+      hasAdditionalKnowledgeBases() && keys.length < knowledgeBaseKeys.length
+        ? {
+            ...config,
+            description: `${config.description} (${keys.map(labelOf).join(', ')})`,
+          }
+        : config
+    );
+  }, [selectableFilters, knowledgeBaseKeys, t]);
+
   const getExtraDataFromFilters = useCallback(() => {
     // The knowledge bases to search go with the filters, only when there is
     // more than one to choose from
@@ -257,12 +285,10 @@ const RagKnowledgeBasePage: React.FC = () => {
           },
         ]
       : [];
-    const filterData = filters
-      .map((f, index) =>
-        RetrievalFilterLabelToRetrievalFilter(
-          f,
-          userDefinedExplicitFilters[index]
-        )
+    // Only the filters of the selected knowledge bases
+    const filterData = selectableFilters
+      .map(({ config, index }) =>
+        RetrievalFilterLabelToRetrievalFilter(filters[index], config)
       )
       .filter(
         (f: RetrievalFilter | null) =>
@@ -282,7 +308,7 @@ const RagKnowledgeBasePage: React.FC = () => {
           }) as ExtraData
       );
     return [...filterData, ...knowledgeBases];
-  }, [filters, knowledgeBaseKeys]);
+  }, [filters, knowledgeBaseKeys, selectableFilters]);
 
   const onSend = useCallback(() => {
     setFollowing(true);
@@ -327,7 +353,7 @@ const RagKnowledgeBasePage: React.FC = () => {
   const onReset = useCallback(() => {
     clear();
     setContent('');
-    setFilters(userDefinedExplicitFilters.map(() => null));
+    setFilters(noFilters());
     setKnowledgeBaseKeys(allKnowledgeBaseKeys());
     setSessionId(undefined);
   }, [clear, setContent, setFilters, setKnowledgeBaseKeys, setSessionId]);
@@ -588,7 +614,7 @@ const RagKnowledgeBasePage: React.FC = () => {
             />
           </ExpandableField>
         )}
-        {userDefinedExplicitFilters.length > 0 && (
+        {selectableFilters.length > 0 && (
           <ExpandableField
             label={t('rag.filter')}
             className="relative w-full"
@@ -607,13 +633,22 @@ const RagKnowledgeBasePage: React.FC = () => {
             </div>
 
             <KbFilter
-              filterConfigs={userDefinedExplicitFilters}
-              filters={filters}
-              setFilters={setFilters}
+              filterConfigs={shownFilterConfigs}
+              filters={selectableFilters.map(({ index }) => filters[index])}
+              setFilters={(shown) => {
+                const next = [...filters];
+                selectableFilters.forEach(({ index }, i) => {
+                  next[index] = shown[i];
+                });
+                setFilters(next);
+              }}
+              managed={selectableFilters.map(({ knowledgeBaseKeys: keys }) =>
+                keys.some((key) => knowledgeBaseStorageType(key) === 'managed')
+              )}
             />
           </ExpandableField>
         )}
-        {userDefinedExplicitFilters.length === 0 && (
+        {selectableFilters.length === 0 && (
           <p>
             {t('rag.no_settings_found')}
             {/* eslint-disable-next-line @shopify/jsx-no-hardcoded-content */}

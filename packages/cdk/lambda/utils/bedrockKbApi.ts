@@ -19,13 +19,15 @@ import {
   UnrecordedMessage,
 } from 'generative-ai-use-cases';
 import {
-  implicitFilters,
-  hiddenStaticExplicitFilters,
-  getDynamicFilters,
+  knowledgeBaseFilters,
+  userFiltersForKnowledgeBase,
 } from '@generative-ai-use-cases/common';
 import { streamingChunk } from './streamingChunk';
 import { classifyStreamingError } from './streamingError';
-import { verifyToken } from './auth';
+import {
+  callerRetrievalFiltersByKnowledgeBase,
+  combineFilters,
+} from './request';
 import { initBedrockAgentRuntimeClient } from './bedrockClient';
 import { knowledgeBaseRetrievalConfiguration } from './knowledgeBaseRetrieval';
 import bedrockApi from './bedrockApi';
@@ -35,6 +37,7 @@ import {
   MULTI_KNOWLEDGE_BASE_MAX_RESULTS,
   MULTI_KNOWLEDGE_BASE_RESULTS_PER_KNOWLEDGE_BASE,
   hasAdditionalKnowledgeBases,
+  passagePageNumber,
   retrieveFromKnowledgeBases,
   selectKnowledgeBases,
 } from './knowledgeBases';
@@ -134,9 +137,12 @@ export const buildRefUrl = (
   }
 };
 
-const getImplicitFilters = (): ImplicitFilterConfiguration | undefined => {
+const getImplicitFilters = (
+  knowledgeBase: KnowledgeBaseEntry
+): ImplicitFilterConfiguration | undefined => {
   // Currently only supports Claude 3.5 Sonnet
   const modelId = 'anthropic.claude-3-5-sonnet-20240620-v1:0';
+  const { implicitFilters } = knowledgeBaseFilters(knowledgeBase.key);
 
   if (implicitFilters.length === 0) {
     return undefined;
@@ -148,33 +154,40 @@ const getImplicitFilters = (): ImplicitFilterConfiguration | undefined => {
   }
 };
 
+// The filters the user picked, from the last message
+const getUserDefinedFilters = (
+  messages: UnrecordedMessage[]
+): RetrievalFilter[] =>
+  (messages[messages.length - 1]?.extraData ?? [])
+    .filter((extra) => extra.type === 'json' && extra.name === 'filter')
+    .map((extra) => JSON.parse(extra.source.data) as RetrievalFilter);
+
+/**
+ * The filter of each selected knowledge base: its hidden and user-attribute
+ * filters (its own or the global ones), and the filters the user picked
+ * that it defines.
+ */
 const getExplicitFilters = async (
   messages: UnrecordedMessage[],
+  knowledgeBases: KnowledgeBaseEntry[],
   idToken?: string
-): Promise<RetrievalFilter | undefined> => {
-  const payload = await verifyToken(idToken || '');
+): Promise<(kb: KnowledgeBaseEntry) => RetrievalFilter | undefined> => {
+  const accessFiltersOf = await callerRetrievalFiltersByKnowledgeBase(idToken);
   // The hidden and user-attribute filters are access rules, so a request
   // whose token cannot be verified is refused rather than run unfiltered.
-  if (!payload) throw new Error('Invalid id token');
+  if (!accessFiltersOf) throw new Error('Invalid id token');
 
-  const dynamicFilters: RetrievalFilter[] = getDynamicFilters(payload);
-
-  let userDefinedExplicitFilters: RetrievalFilter[] = [];
-  const lastMessage = messages[messages.length - 1];
-  if (lastMessage?.extraData) {
-    userDefinedExplicitFilters = lastMessage.extraData
-      .filter((extra) => extra.type === 'json' && extra.name === 'filter')
-      .map((extra) => JSON.parse(extra.source.data) as RetrievalFilter);
-  }
-
-  const aggregatedFilters: RetrievalFilter[] = [
-    ...hiddenStaticExplicitFilters,
-    ...dynamicFilters,
-    ...userDefinedExplicitFilters,
-  ];
-  if (aggregatedFilters.length === 0) return undefined;
-  if (aggregatedFilters.length === 1) return aggregatedFilters[0];
-  return { andAll: aggregatedFilters };
+  const userDefinedFilters = getUserDefinedFilters(messages);
+  const filters = new Map(
+    knowledgeBases.map((kb) => [
+      kb.key,
+      combineFilters([
+        ...accessFiltersOf(kb.key),
+        ...userFiltersForKnowledgeBase(kb.key, userDefinedFilters),
+      ]),
+    ])
+  );
+  return (kb) => filters.get(kb.key);
 };
 
 /**
@@ -260,7 +273,8 @@ $output_format_instructions$`,
 // through agentic retrieval instead: a model plans sub-queries, searches for
 // each, and writes the answer with citations. 3 iterations is what AWS
 // suggests for a single knowledge base; it bounds the time and the model calls.
-const MANAGED_KNOWLEDGE_BASE = process.env.KNOWLEDGE_BASE_MANAGED === 'true';
+// Agentic retrieval takes managed knowledge bases only, so a selection that
+// mixes storage types is searched with Retrieve instead.
 const MANAGED_MAX_AGENT_ITERATION = 3;
 
 /**
@@ -272,7 +286,7 @@ const MANAGED_MAX_AGENT_ITERATION = 3;
 async function* invokeManagedKnowledgeBase(
   model: Model,
   messages: UnrecordedMessage[],
-  explicitFilters: RetrievalFilter | undefined,
+  filterOf: (kb: KnowledgeBaseEntry) => RetrievalFilter | undefined,
   knowledgeBases: KnowledgeBaseEntry[]
 ) {
   // With additional knowledge bases the model is told what each one holds
@@ -291,17 +305,18 @@ async function* invokeManagedKnowledgeBase(
         role: message.role as 'user' | 'assistant',
         content: { text: message.content },
       })),
-    retrievers: knowledgeBases.map((kb) => ({
-      ...(describe && { description: `${kb.label}: ${kb.description}` }),
-      configuration: {
-        knowledgeBase: {
-          knowledgeBaseId: kb.knowledgeBaseId,
-          ...(explicitFilters && {
-            retrievalOverrides: { filter: explicitFilters },
-          }),
+    retrievers: knowledgeBases.map((kb) => {
+      const filter = filterOf(kb);
+      return {
+        ...(describe && { description: `${kb.label}: ${kb.description}` }),
+        configuration: {
+          knowledgeBase: {
+            knowledgeBaseId: kb.knowledgeBaseId,
+            ...(filter && { retrievalOverrides: { filter } }),
+          },
         },
-      },
-    })),
+      };
+    }),
     agenticRetrieveConfiguration: {
       foundationModelType: 'CUSTOM',
       foundationModelConfiguration: {
@@ -408,19 +423,123 @@ const stripFootnotes = (text: string): string =>
     .replace(/\[\^\d+\]/g, '')
     .trim();
 
+// Sub-queries a question is split into at most, with query decomposition
+const MAX_SUB_QUERIES = 3;
+
+export type SearchQueries = {
+  // The question, understandable without the conversation
+  query: string;
+  // Simpler queries that together cover it (query decomposition)
+  subQueries: string[];
+};
+
+const searchQueryPrompt = (
+  conversation: UnrecordedMessage[],
+  decompose: boolean
+): string => `<conversation>
+${conversation
+  .map(
+    (message) =>
+      `<${message.role}>${
+        message.role === 'assistant'
+          ? stripFootnotes(message.content)
+          : message.content
+      }</${message.role}>`
+  )
+  .join('\n')}
+</conversation>
+
+Rewrite the last user message as a query for a document search that can be understood without the conversation: replace what it refers to in earlier messages with what it means, and keep its language.${
+  decompose
+    ? ` Also split it into at most ${MAX_SUB_QUERIES} simpler queries that together cover it, each understandable alone; give one when it is already simple.`
+    : ''
+}
+Reply with only a JSON object: ${
+  decompose
+    ? '{"query": "...", "subQueries": ["...", "..."]}'
+    : '{"query": "..."}'
+}`;
+
+// The model's reply; anything it cannot be read from is the last message
+const parseSearchQueries = (text: string, fallback: string): SearchQueries => {
+  try {
+    const parsed: unknown = JSON.parse(
+      text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)
+    );
+    const { query, subQueries } = (parsed ?? {}) as Record<string, unknown>;
+    return {
+      query:
+        typeof query === 'string' && query.trim() ? query.trim() : fallback,
+      subQueries: Array.isArray(subQueries)
+        ? subQueries
+            .filter((q): q is string => typeof q === 'string' && !!q.trim())
+            .map((q) => q.trim())
+            .slice(0, MAX_SUB_QUERIES)
+        : [],
+    };
+  } catch {
+    console.warn('Could not read the search queries:', text);
+    return { query: fallback, subQueries: [] };
+  }
+};
+
+/**
+ * The queries to search several knowledge bases with. A follow-up question
+ * ("And the deadline?") means little alone, so the chat model rewrites it
+ * with the conversation into one that stands alone, as RetrieveAndGenerate
+ * does for one knowledge base. With query decomposition it also splits the
+ * question into simpler queries. The first question of a chat is searched
+ * as it is, without a model call, unless it is to be split.
+ */
+export const searchQueries = async (
+  model: Model,
+  conversation: UnrecordedMessage[],
+  id: string,
+  requestMetadata?: RequestMetadata
+): Promise<SearchQueries> => {
+  const last = conversation[conversation.length - 1]?.content ?? '';
+  const decompose = process.env.QUERY_DECOMPOSITION_ENABLED === 'true';
+  if (conversation.length <= 1 && !decompose) {
+    return { query: last, subQueries: [] };
+  }
+  const reply = await bedrockApi.invoke(
+    {
+      type: 'bedrock',
+      modelId: model.modelId,
+      region: model.region,
+      modelParameters: model.modelParameters,
+    },
+    [
+      {
+        role: 'system',
+        content:
+          'You write queries for a document search from a conversation. Reply with only a JSON object and no other text.',
+      },
+      { role: 'user', content: searchQueryPrompt(conversation, decompose) },
+    ],
+    id,
+    requestMetadata
+  );
+  const queries = parseSearchQueries(reply, last);
+  return decompose ? queries : { ...queries, subQueries: [] };
+};
+
 const MULTI_KNOWLEDGE_BASE_INSTRUCTIONS = `Answer the user's question using only the search results above. Right after each sentence that uses a search result, write the number of that result as [^n], for example [^0] or [^0][^2]. Do not write a list of sources at the end; it is added for you. If the search results do not answer the question, say that you could not find the answer.`;
 
 /**
- * The answer from several knowledge bases. RetrieveAndGenerate takes only
- * one, so each is searched with Retrieve, the passages are merged, and the
- * model writes the answer through Converse with numbered citations. These
- * are rewritten to footnotes like those of RetrieveAndGenerate.
+ * The answer from several knowledge bases, or from managed and other ones
+ * together. RetrieveAndGenerate takes only one, and agentic retrieval only
+ * managed ones, so each is searched with Retrieve in the way its storage
+ * type takes, with the queries from the conversation. The passages are
+ * merged, and the model writes the answer through Converse with numbered
+ * citations. These are rewritten to footnotes like those of
+ * RetrieveAndGenerate.
  */
 async function* invokeAcrossKnowledgeBases(
   model: Model,
   messages: UnrecordedMessage[],
   knowledgeBases: KnowledgeBaseEntry[],
-  explicitFilters: RetrievalFilter | undefined,
+  filterOf: (kb: KnowledgeBaseEntry) => RetrievalFilter | undefined,
   promptBase: string,
   id: string,
   idToken?: string,
@@ -429,15 +548,22 @@ async function* invokeAcrossKnowledgeBases(
   const conversation = messages.filter(
     (message) => message.role === 'user' || message.role === 'assistant'
   );
+  const { query, subQueries } = await searchQueries(
+    model,
+    conversation,
+    id,
+    requestMetadata
+  );
   const passages: KnowledgeBasePassage[] = await retrieveFromKnowledgeBases(
     knowledgeBases,
     {
-      query: conversation[conversation.length - 1]?.content ?? '',
+      queries: subQueries.length > 0 ? subQueries : [query],
       numberOfResults: MULTI_KNOWLEDGE_BASE_RESULTS_PER_KNOWLEDGE_BASE,
       maxResults: MULTI_KNOWLEDGE_BASE_MAX_RESULTS,
-      filter: explicitFilters,
-      implicitFilterConfiguration: getImplicitFilters(),
+      filterOf,
+      implicitFilterConfigurationOf: getImplicitFilters,
       rerankingModelArn: getRerankingModelArn(),
+      rerankQuery: query,
       region: MODEL_REGION,
     }
   );
@@ -445,8 +571,10 @@ async function* invokeAcrossKnowledgeBases(
   const results = passages.map((passage) => {
     const ref = passage as RetrievedReference;
     const url = resolveSourceUrl(ref);
-    const page = ref.metadata?.['x-amz-bedrock-kb-document-page-number'];
-    const pageNumber = page === undefined ? undefined : String(page);
+    const pageNumber = passagePageNumber(
+      passage,
+      passage.knowledgeBase.storageType
+    );
     return {
       text: passage.content?.text ?? '',
       label: passage.knowledgeBase.label,
@@ -576,14 +704,18 @@ const bedrockKbApi: ApiInterface = {
     requestMetadata?: RequestMetadata
   ) {
     try {
-      const explicitFilters = await getExplicitFilters(messages, idToken);
       const knowledgeBases = getSelectedKnowledgeBases(messages);
+      const filterOf = await getExplicitFilters(
+        messages,
+        knowledgeBases,
+        idToken
+      );
 
-      if (MANAGED_KNOWLEDGE_BASE) {
+      if (knowledgeBases.every((kb) => kb.storageType === 'managed')) {
         yield* invokeManagedKnowledgeBase(
           model,
           messages,
-          explicitFilters,
+          filterOf,
           knowledgeBases
         );
         return;
@@ -617,7 +749,7 @@ $output_format_instructions$`;
           model,
           messages,
           knowledgeBases,
-          explicitFilters,
+          filterOf,
           promptBase,
           id,
           idToken,
@@ -645,11 +777,14 @@ $output_format_instructions$`;
             knowledgeBaseId: knowledgeBase.knowledgeBaseId,
             modelArn: model.modelId,
             generationConfiguration,
-            retrievalConfiguration: knowledgeBaseRetrievalConfiguration({
-              filter: explicitFilters,
-              implicitFilterConfiguration: getImplicitFilters(),
-              rerankingModelArn: getRerankingModelArn(),
-            }),
+            retrievalConfiguration: knowledgeBaseRetrievalConfiguration(
+              {
+                filter: filterOf(knowledgeBase),
+                implicitFilterConfiguration: getImplicitFilters(knowledgeBase),
+                rerankingModelArn: getRerankingModelArn(),
+              },
+              false
+            ),
             orchestrationConfiguration: getOrchestrationConfig(),
           },
         },

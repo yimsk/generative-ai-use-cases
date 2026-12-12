@@ -1,11 +1,8 @@
+import { RetrievedReference } from '@aws-sdk/client-bedrock-agent-runtime';
 import {
-  KnowledgeBaseRetrievalResult,
-  RetrieveCommand,
-  RetrievedReference,
-} from '@aws-sdk/client-bedrock-agent-runtime';
-import { initBedrockAgentRuntimeClient } from './utils/bedrockClient';
-import { knowledgeBaseRetrievalConfiguration } from './utils/knowledgeBaseRetrieval';
-import { callerRetrievalFilters, combineFilters } from './utils/request';
+  callerRetrievalFiltersByKnowledgeBase,
+  combineFilters,
+} from './utils/request';
 import {
   buildRefUrl,
   resolveDisplayTitle,
@@ -15,6 +12,7 @@ import {
   KnowledgeBaseEntry,
   configuredKnowledgeBases,
   hasAdditionalKnowledgeBases,
+  passagePageNumber,
   retrieveFromKnowledgeBases,
 } from './utils/knowledgeBases';
 
@@ -24,18 +22,17 @@ import {
  *
  * The runtime passes the caller's id token, which it has verified too. The
  * search applies the same filters as the RAG chat (hidden static filters and
- * the user's attributes), so an agent finds only the documents its user may
- * see. Without a verified token nothing is searched.
+ * the user's attributes, those of each knowledge base), so an agent finds
+ * only the documents its user may see. Without a verified token nothing is
+ * searched.
  *
  * With additional knowledge bases the runtime names the ones to search by
- * their keys (`knowledgeBaseKeys`); without them, the primary one. Results
- * of several are merged by score.
+ * their keys (`knowledgeBaseKeys`); without them, the primary one. Each is
+ * searched in the way its storage type takes, with the agent's own query.
+ * Results of several are interleaved, as their scores are not comparable.
  */
 
 const MODEL_REGION = process.env.MODEL_REGION as string;
-// Hybrid search is an option of OpenSearch Serverless; a managed knowledge
-// base always searches that way
-const HYBRID_SEARCH = process.env.KNOWLEDGE_BASE_HYBRID_SEARCH === 'true';
 
 export const DEFAULT_RESULTS = 5;
 export const MAX_RESULTS = 10;
@@ -89,75 +86,38 @@ export const handler = async (
   const knowledgeBases = knowledgeBasesOf(event.knowledgeBaseKeys);
   if (!Array.isArray(knowledgeBases)) return knowledgeBases;
 
-  const filters = await callerRetrievalFilters(event.idToken);
-  if (filters === null) return { error: 'Unauthorized' };
+  const filtersOf = await callerRetrievalFiltersByKnowledgeBase(event.idToken);
+  if (filtersOf === null) return { error: 'Unauthorized' };
+  const filters = new Map(
+    knowledgeBases.map((kb) => [kb.key, combineFilters(filtersOf(kb.key))])
+  );
 
   const numberOfResults = Math.min(
     Math.max(Math.trunc(event.numberOfResults ?? DEFAULT_RESULTS), 1),
     MAX_RESULTS
   );
 
-  let retrieved: (KnowledgeBaseRetrievalResult & { label: string })[];
-  if (knowledgeBases.length === 1) {
-    const [knowledgeBase] = knowledgeBases;
-    const client = await initBedrockAgentRuntimeClient({
-      region: MODEL_REGION,
-    });
-    const res = await client.send(
-      new RetrieveCommand({
-        knowledgeBaseId: knowledgeBase.knowledgeBaseId,
-        retrievalQuery: { text: query },
-        // The same settings as the RAG chat's search: a managed knowledge base
-        // takes managedSearchConfiguration, the others vectorSearchConfiguration
-        retrievalConfiguration: knowledgeBaseRetrievalConfiguration({
-          numberOfResults,
-          hybridSearch: HYBRID_SEARCH,
-          filter: combineFilters(filters),
-        }),
-      })
-    );
-    retrieved = (res.retrievalResults ?? []).map((result) => ({
-      ...result,
-      label: knowledgeBase.label,
-    }));
-  } else {
-    // Merged by score, without reranking: this function may only retrieve
-    retrieved = (
-      await retrieveFromKnowledgeBases(knowledgeBases, {
-        query,
-        numberOfResults,
-        maxResults: numberOfResults,
-        filter: combineFilters(filters),
-        hybridSearch: HYBRID_SEARCH,
-        region: MODEL_REGION,
-      })
-    ).map(({ knowledgeBase, ...result }) => ({
-      ...result,
-      label: knowledgeBase.label,
-    }));
-  }
+  // Without reranking: this function may only retrieve
+  const retrieved = await retrieveFromKnowledgeBases(knowledgeBases, {
+    queries: [query],
+    numberOfResults,
+    maxResults: numberOfResults,
+    filterOf: (kb) => filters.get(kb.key),
+    region: MODEL_REGION,
+  });
 
   const labelled = hasAdditionalKnowledgeBases();
   return {
-    results: retrieved.map(({ label, ...result }) => {
+    results: retrieved.map(({ knowledgeBase, ...result }) => {
       const ref = result as RetrievedReference;
       const url = resolveSourceUrl(ref);
-      const page = ref.metadata?.['x-amz-bedrock-kb-document-page-number'] as
-        | string
-        | number
-        | undefined;
+      const page = passagePageNumber(result, knowledgeBase.storageType);
       return {
         title: url ? resolveDisplayTitle(ref, url) : 'document',
-        ...(url && {
-          url: buildRefUrl(
-            ref,
-            url,
-            page === undefined ? undefined : String(page)
-          ),
-        }),
+        ...(url && { url: buildRefUrl(ref, url, page) }),
         text: (result.content?.text ?? '').slice(0, MAX_PASSAGE_CHARS),
         ...(result.score !== undefined && { score: result.score }),
-        ...(labelled && { knowledgeBase: label }),
+        ...(labelled && { knowledgeBase: knowledgeBase.label }),
       };
     }),
   };
