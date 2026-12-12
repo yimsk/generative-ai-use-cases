@@ -132,6 +132,24 @@ describe('reading an agent in', () => {
     expect(on('true')).toBe(false);
     expect(on(undefined)).toBe(false);
   });
+
+  it('carries the knowledge bases of the document search, as keys', () => {
+    const picked = { ...complete, documentSearchKnowledgeBases: ['kb1'] };
+    expect(
+      fromPortableAgent(JSON.parse(JSON.stringify(toPortableAgent(picked))))
+    ).toEqual(picked);
+    expect(
+      fromPortableAgent({
+        name: 'x',
+        systemPrompt: 'y',
+        documentSearchKnowledgeBases: ['kb1', 2, null],
+      }).documentSearchKnowledgeBases
+    ).toEqual(['kb1']);
+    // A file written before the choice existed has none
+    expect(fromPortableAgent(complete)).not.toHaveProperty(
+      'documentSearchKnowledgeBases'
+    );
+  });
 });
 
 describe('naming the file', () => {

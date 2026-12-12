@@ -291,6 +291,9 @@ export const createAgent = async (
     codeExecutionEnabled: content.codeExecutionEnabled ?? false,
     webSearchEnabled: content.webSearchEnabled ?? false,
     documentSearchEnabled: content.documentSearchEnabled ?? false,
+    ...(content.documentSearchKnowledgeBases && {
+      documentSearchKnowledgeBases: content.documentSearchKnowledgeBases,
+    }),
     tags: content.tags || [],
     isPublic: content.isPublic ?? false,
     starCount: 0,
@@ -380,6 +383,16 @@ export const updateAgent = async (
     isPublic: isNowPublic,
     updatedAt: now,
   };
+  // Without a selection the attribute is removed: the primary knowledge base
+  if (!content.documentSearchKnowledgeBases) {
+    delete updatedAgent.documentSearchKnowledgeBases;
+  }
+  const knowledgeBasesUpdate = content.documentSearchKnowledgeBases
+    ? ', documentSearchKnowledgeBases = :documentSearchKnowledgeBases'
+    : '';
+  const knowledgeBasesRemove = content.documentSearchKnowledgeBases
+    ? ''
+    : ' remove documentSearchKnowledgeBases';
   const publicKey = publicAgentKey(agentId);
 
   // The owner's record and the gallery copy are written together, so they
@@ -394,7 +407,9 @@ export const updateAgent = async (
             TableName: TABLE_NAME,
             Key: { id: agent.id, dataType: agent.dataType },
             UpdateExpression:
-              'set #name = :name, description = :description, systemPrompt = :systemPrompt, modelId = :modelId, mcpServers = :mcpServers, codeExecutionEnabled = :codeExecutionEnabled, webSearchEnabled = :webSearchEnabled, documentSearchEnabled = :documentSearchEnabled, tags = :tags, isPublic = :isPublic, updatedAt = :updatedAt, createdByEmail = :createdByEmail',
+              'set #name = :name, description = :description, systemPrompt = :systemPrompt, modelId = :modelId, mcpServers = :mcpServers, codeExecutionEnabled = :codeExecutionEnabled, webSearchEnabled = :webSearchEnabled, documentSearchEnabled = :documentSearchEnabled, tags = :tags, isPublic = :isPublic, updatedAt = :updatedAt, createdByEmail = :createdByEmail' +
+              knowledgeBasesUpdate +
+              knowledgeBasesRemove,
             ExpressionAttributeNames: { '#name': 'name' },
             ExpressionAttributeValues: {
               ':name': content.name,
@@ -405,6 +420,10 @@ export const updateAgent = async (
               ':codeExecutionEnabled': content.codeExecutionEnabled ?? false,
               ':webSearchEnabled': content.webSearchEnabled ?? false,
               ':documentSearchEnabled': content.documentSearchEnabled ?? false,
+              ...(content.documentSearchKnowledgeBases && {
+                ':documentSearchKnowledgeBases':
+                  content.documentSearchKnowledgeBases,
+              }),
               ':tags': content.tags || [],
               ':isPublic': isNowPublic,
               ':updatedAt': now,

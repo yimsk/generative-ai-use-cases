@@ -82,6 +82,7 @@ def get_uv_environment() -> dict[str, str]:
 
 DOCUMENT_SEARCH_SYSTEM_PROMPT = """
 When a question may depend on the organization's own documents, search them with the search_documents tool before answering.
+When the tool lists several knowledge bases, search those whose description fits the question.
 Answer from what the documents say, and cite each document you use by copying its cite_as (a Markdown link) as it is.
 If the documents do not answer the question, say so instead of guessing.
 """

@@ -100,3 +100,68 @@ describe('search of Agent Builder agents (#1870)', () => {
     ).toBe(expected);
   });
 });
+
+describe('search of several knowledge bases', () => {
+  beforeEach(() => {
+    process.env.KNOWLEDGE_BASE_ADDITIONAL = JSON.stringify([
+      { key: 'kb1', label: 'Laws', description: 'l', knowledgeBaseId: 'KBLAW' },
+      { key: 'kb2', label: 'Team', description: 't', knowledgeBaseId: 'KBT' },
+    ]);
+    mockSend.mockImplementation(
+      async (command: { input: { knowledgeBaseId: string } }) => ({
+        retrievalResults: [
+          {
+            content: { text: `from ${command.input.knowledgeBaseId}` },
+            location: { s3Location: { uri: 's3://bucket/docs/a.pdf' } },
+            score: command.input.knowledgeBaseId === 'KBT' ? 0.9 : 0.3,
+          },
+        ],
+      })
+    );
+  });
+  afterEach(() => {
+    delete process.env.KNOWLEDGE_BASE_ADDITIONAL;
+  });
+
+  const inputs = () => mockSend.mock.calls.map(([c]) => c.input);
+
+  test('searches each named one with the same filter, merged by score with labels', async () => {
+    const res = await handler({
+      idToken: 'token',
+      query: 'q',
+      knowledgeBaseKeys: ['default', 'kb2'],
+    });
+    expect(inputs().map((i) => i.knowledgeBaseId)).toEqual(['KB1', 'KBT']);
+    for (const input of inputs()) {
+      expect(input.retrievalConfiguration.vectorSearchConfiguration).toEqual(
+        expect.objectContaining({ numberOfResults: 5, filter: department })
+      );
+    }
+    // Retrieve only: nothing is reranked
+    expect(mockSend).toHaveBeenCalledTimes(2);
+    expect(
+      'results' in res &&
+        res.results.map((r) => [r.knowledgeBase, r.text, r.score])
+    ).toEqual([
+      ['Team', 'from KBT', 0.9],
+      ['Default', 'from KB1', 0.3],
+    ]);
+  });
+
+  test('without keys, searches the primary one, labelled', async () => {
+    const res = await handler({ idToken: 'token', query: 'q' });
+    expect(inputs().map((i) => i.knowledgeBaseId)).toEqual(['KB1']);
+    expect('results' in res && res.results[0].knowledgeBase).toBe('Default');
+  });
+
+  test('refuses unknown keys', async () => {
+    expect(
+      await handler({
+        idToken: 'token',
+        query: 'q',
+        knowledgeBaseKeys: ['kb1', 'kb9'],
+      })
+    ).toEqual({ error: 'Unknown knowledge bases: kb9' });
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+});

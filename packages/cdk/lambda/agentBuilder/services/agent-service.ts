@@ -31,6 +31,9 @@ function convertToAgentConfiguration(
     codeExecutionEnabled: agent.codeExecutionEnabled || false,
     webSearchEnabled: agent.webSearchEnabled || false,
     documentSearchEnabled: agent.documentSearchEnabled || false,
+    ...(agent.documentSearchKnowledgeBases && {
+      documentSearchKnowledgeBases: agent.documentSearchKnowledgeBases,
+    }),
     isPublic: agent.isPublic || false,
     shareId: undefined, // Not available in AgentAsOutput
     createdAt: agent.createdAt,
@@ -66,6 +69,7 @@ export async function createAgent(
     codeExecutionEnabled: request.codeExecutionEnabled ?? false,
     webSearchEnabled: request.webSearchEnabled ?? false,
     documentSearchEnabled: request.documentSearchEnabled ?? false,
+    documentSearchKnowledgeBases: request.documentSearchKnowledgeBases,
     isPublic: request.isPublic ?? false,
     tags: (request.tags || [])
       .map((tag) => tag.trim())
@@ -128,6 +132,13 @@ export async function updateAgent(
         false,
       webSearchEnabled:
         request.webSearchEnabled ?? existingAgent.webSearchEnabled ?? false,
+      documentSearchEnabled:
+        request.documentSearchEnabled ??
+        existingAgent.documentSearchEnabled ??
+        false,
+      documentSearchKnowledgeBases:
+        request.documentSearchKnowledgeBases ??
+        existingAgent.documentSearchKnowledgeBases,
       tags:
         request.tags
           ?.map((tag) => tag.trim())
@@ -307,6 +318,7 @@ export async function cloneAgent(
     codeExecutionEnabled: sourceAgent.codeExecutionEnabled || false,
     webSearchEnabled: sourceAgent.webSearchEnabled || false,
     documentSearchEnabled: sourceAgent.documentSearchEnabled || false,
+    documentSearchKnowledgeBases: sourceAgent.documentSearchKnowledgeBases,
     tags: sourceAgent.tags || [],
     isPublic: false, // Cloned agents are private by default
   });
@@ -325,6 +337,9 @@ export async function cloneAgent(
     codeExecutionEnabled: newAgent.codeExecutionEnabled,
     webSearchEnabled: newAgent.webSearchEnabled,
     documentSearchEnabled: newAgent.documentSearchEnabled,
+    ...(newAgent.documentSearchKnowledgeBases && {
+      documentSearchKnowledgeBases: newAgent.documentSearchKnowledgeBases,
+    }),
     tags: newAgent.tags,
     isPublic: newAgent.isPublic,
     createdAt: newAgent.createdAt,

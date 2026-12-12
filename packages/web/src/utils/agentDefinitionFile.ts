@@ -17,6 +17,8 @@ export type PortableAgent = {
   codeExecutionEnabled: boolean;
   webSearchEnabled: boolean;
   documentSearchEnabled: boolean;
+  // Keys of the knowledge bases the document search may use
+  documentSearchKnowledgeBases?: string[];
 };
 
 export const toPortableAgent = (
@@ -30,6 +32,9 @@ export const toPortableAgent = (
   codeExecutionEnabled: !!agent.codeExecutionEnabled,
   webSearchEnabled: !!agent.webSearchEnabled,
   documentSearchEnabled: !!agent.documentSearchEnabled,
+  ...(agent.documentSearchKnowledgeBases && {
+    documentSearchKnowledgeBases: agent.documentSearchKnowledgeBases,
+  }),
 });
 
 /**
@@ -64,6 +69,12 @@ export const fromPortableAgent = (parsed: unknown): PortableAgent => {
     // Files written before web search existed have no such field: off.
     webSearchEnabled: raw.webSearchEnabled === true,
     documentSearchEnabled: raw.documentSearchEnabled === true,
+    // Keys only; whether this deployment has them is up to the form
+    ...(Array.isArray(raw.documentSearchKnowledgeBases) && {
+      documentSearchKnowledgeBases: raw.documentSearchKnowledgeBases.filter(
+        (key): key is string => typeof key === 'string'
+      ),
+    }),
   };
 };
 

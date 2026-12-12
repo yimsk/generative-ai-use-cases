@@ -231,6 +231,9 @@ const useAgentCoreApi = (id: string) => {
           ...(req.documentSearchEnabled !== undefined && {
             document_search_enabled: req.documentSearchEnabled,
           }),
+          ...(req.documentSearchKnowledgeBases && {
+            document_search_knowledge_bases: req.documentSearchKnowledgeBases,
+          }),
         };
 
         console.log(

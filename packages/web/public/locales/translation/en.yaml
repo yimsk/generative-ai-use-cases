@@ -71,6 +71,7 @@ agent_builder:
   description_too_long: Description must be 500 characters or less
   document_search: Document search
   document_search_description: 'Lets this agent search the documents of the RAG chat (Knowledge Base) when a question needs them, with the same access as the user, and cite them.'
+  document_search_knowledge_bases: Knowledge bases to search
   edit_agent: Edit Agent
   editor: Editor
   enable_code_execution: Enabling code execution

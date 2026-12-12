@@ -80,6 +80,28 @@ describe('useAgentInvocation', () => {
     );
   });
 
+  it('sends the knowledge bases the document search may use', () => {
+    agentCore.getAgentBuilderRuntime.mockReturnValue({ arn: 'arn' });
+    const { result } = renderHook(() => useAgentInvocation('/x'));
+
+    result.current.invokeAgent({
+      agent: {
+        ...agent,
+        documentSearchEnabled: true,
+        documentSearchKnowledgeBases: ['default', 'kb2'],
+      },
+      sessionId: 's',
+      prompt: 'p',
+    });
+
+    expect(agentCore.invokeAgentRuntime).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documentSearchEnabled: true,
+        documentSearchKnowledgeBases: ['default', 'kb2'],
+      })
+    );
+  });
+
   it('fails when the deployment has no Agent Builder runtime', () => {
     agentCore.getAgentBuilderRuntime.mockReturnValue(undefined);
     const { result } = renderHook(() => useAgentInvocation('/x'));

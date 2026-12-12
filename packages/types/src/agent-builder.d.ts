@@ -31,6 +31,9 @@ export type AgentContent = {
   codeExecutionEnabled?: boolean;
   webSearchEnabled?: boolean;
   documentSearchEnabled?: boolean;
+  // Keys of the knowledge bases the document search may use; unset is the
+  // primary one (`default`)
+  documentSearchKnowledgeBases?: string[];
   tags?: string[];
   isPublic?: boolean;
   createdByEmail?: string;
@@ -125,6 +128,7 @@ export type BaseAgentResponse = {
   codeExecutionEnabled: boolean;
   webSearchEnabled: boolean;
   documentSearchEnabled: boolean;
+  documentSearchKnowledgeBases?: string[];
   tags: string[];
   isPublic: boolean;
   createdAt: string;
@@ -195,4 +199,5 @@ export type AgentCoreRuntimeRequest = {
   codeExecutionEnabled?: boolean; // Code execution setting
   webSearchEnabled?: boolean; // Web search setting
   documentSearchEnabled?: boolean; // Document search setting (#1870)
+  documentSearchKnowledgeBases?: string[]; // Knowledge bases it may search
 };

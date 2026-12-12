@@ -128,4 +128,74 @@ describe('AgentForm document search tool (#1870)', () => {
     renderForm();
     expect(documentSearchCheckbox().checked).toBe(true);
   });
+
+  describe('with additional knowledge bases', () => {
+    beforeEach(() => {
+      vi.stubEnv(
+        'VITE_APP_RAG_KNOWLEDGE_BASE_ADDITIONAL',
+        JSON.stringify([
+          { key: 'kb1', label: 'Laws', description: 'Laws and guidelines' },
+          { key: 'kb2', label: 'Team', description: 'Team procedures' },
+        ])
+      );
+    });
+
+    const knowledgeBaseBox = (key: string) =>
+      document.querySelector(
+        `#agent-knowledge-base-${key}`
+      ) as HTMLInputElement | null;
+
+    it('lets a new agent pick them once document search is on, all at first', () => {
+      const { onFormDataChange } = renderForm();
+      expect(knowledgeBaseBox('kb1')).toBeNull();
+      fireEvent.click(documentSearchCheckbox());
+      expect(screen.getByText('Team procedures')).toBeDefined();
+      expect(knowledgeBaseBox('default')?.checked).toBe(true);
+      expect(knowledgeBaseBox('kb2')?.checked).toBe(true);
+      fireEvent.click(knowledgeBaseBox('kb1')!);
+      expect(
+        lastFormData(onFormDataChange).documentSearchKnowledgeBases
+      ).toEqual(['default', 'kb2']);
+    });
+
+    it('keeps a saved agent without a choice on the default one', () => {
+      const { onFormDataChange } = renderForm({
+        initialData: { agentId: 'a1', documentSearchEnabled: true },
+      });
+      expect(
+        lastFormData(onFormDataChange).documentSearchKnowledgeBases
+      ).toEqual(['default']);
+      expect(knowledgeBaseBox('default')?.checked).toBe(true);
+      expect(knowledgeBaseBox('kb1')?.checked).toBe(false);
+    });
+
+    it('shows what a saved agent picked', () => {
+      renderForm({
+        initialData: {
+          agentId: 'a1',
+          documentSearchEnabled: true,
+          documentSearchKnowledgeBases: ['kb2'],
+        },
+      });
+      expect(knowledgeBaseBox('default')?.checked).toBe(false);
+      expect(knowledgeBaseBox('kb2')?.checked).toBe(true);
+    });
+
+    it('picks all of them when the AI suggests document search', () => {
+      const { onFormDataChange } = renderForm({
+        initialData: { agentId: 'a1' },
+      });
+      // The suggestion arrives after the agent is loaded
+      promptGeneration.suggestedBuiltInTools = ['documentSearch'];
+      fireEvent.click(webSearchCheckbox());
+      expect(
+        lastFormData(onFormDataChange).documentSearchKnowledgeBases
+      ).toEqual(['default', 'kb1', 'kb2']);
+    });
+  });
+
+  it('offers no choice of knowledge bases without additional ones', () => {
+    renderForm({ initialData: { documentSearchEnabled: true } });
+    expect(document.querySelector('#agent-knowledge-base-default')).toBeNull();
+  });
 });

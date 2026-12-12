@@ -82,6 +82,12 @@ export const MCPServerConfigSchema = z
   );
 
 // Agent Schemas
+// Keys of the knowledge bases an agent's document search may use
+const DocumentSearchKnowledgeBasesSchema = z
+  .array(z.string().min(1).max(32))
+  .max(20, 'Maximum 20 knowledge bases allowed')
+  .optional();
+
 export const CreateAgentRequestSchema = z.object({
   name: z
     .string()
@@ -104,6 +110,7 @@ export const CreateAgentRequestSchema = z.object({
   codeExecutionEnabled: z.boolean().optional().default(false),
   webSearchEnabled: z.boolean().optional().default(false),
   documentSearchEnabled: z.boolean().optional().default(false),
+  documentSearchKnowledgeBases: DocumentSearchKnowledgeBasesSchema,
   isPublic: z.boolean().optional().default(false),
   tags: z
     .array(z.string().max(50, 'Each tag must be 50 characters or less'))
@@ -133,6 +140,7 @@ export const UpdateAgentRequestSchema = z.object({
   codeExecutionEnabled: z.boolean().optional().default(false),
   webSearchEnabled: z.boolean().optional().default(false),
   documentSearchEnabled: z.boolean().optional().default(false),
+  documentSearchKnowledgeBases: DocumentSearchKnowledgeBasesSchema,
   isPublic: z.boolean().optional().default(false),
   tags: z
     .array(z.string().max(50, 'Each tag must be 50 characters or less'))

@@ -184,3 +184,61 @@ describe('agent repository: public and private', () => {
     expect(table).toHaveLength(1);
   });
 });
+
+describe('agent repository: knowledge bases of the document search', () => {
+  beforeEach(() => {
+    table = [];
+  });
+
+  const sentUpdate = () => {
+    const [command] = mockSend.mock.calls
+      .map(([c]) => c)
+      .filter((c) => c.constructor.name === 'TransactWriteCommand');
+    return command.input.TransactItems;
+  };
+
+  it('stores the selection of a new agent; without one it has none', async () => {
+    const created = await createAgent(owner, {
+      ...content(false),
+      documentSearchKnowledgeBases: ['default', 'kb1'],
+    });
+    expect(
+      find({ id: `agent#${owner}`, dataType: `agent#${created.agentId}` })
+        ?.documentSearchKnowledgeBases
+    ).toEqual(['default', 'kb1']);
+
+    const plain = await createAgent(owner, content(false));
+    expect(plain).not.toHaveProperty('documentSearchKnowledgeBases');
+  });
+
+  it('sets the selection on update, and removes it when there is none', async () => {
+    put({ ...ownerRecord(true), documentSearchKnowledgeBases: ['kb1'] });
+
+    mockSend.mockClear();
+    await updateAgent(owner, agentId, {
+      ...content(true),
+      documentSearchKnowledgeBases: ['kb2'],
+    });
+    let [ownerUpdate, gallery] = sentUpdate();
+    expect(ownerUpdate.Update.UpdateExpression).toContain(
+      'documentSearchKnowledgeBases = :documentSearchKnowledgeBases'
+    );
+    expect(
+      ownerUpdate.Update.ExpressionAttributeValues[
+        ':documentSearchKnowledgeBases'
+      ]
+    ).toEqual(['kb2']);
+    expect(gallery.Put.Item.documentSearchKnowledgeBases).toEqual(['kb2']);
+
+    mockSend.mockClear();
+    await updateAgent(owner, agentId, content(true));
+    [ownerUpdate, gallery] = sentUpdate();
+    expect(ownerUpdate.Update.UpdateExpression).toMatch(
+      / remove documentSearchKnowledgeBases$/
+    );
+    expect(ownerUpdate.Update.ExpressionAttributeValues).not.toHaveProperty(
+      ':documentSearchKnowledgeBases'
+    );
+    expect(gallery.Put.Item).not.toHaveProperty('documentSearchKnowledgeBases');
+  });
+});

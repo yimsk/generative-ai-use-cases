@@ -22,7 +22,10 @@ import {
   ImportedAgentForm,
 } from '../../utils/agentDefinitionFile';
 import { MODELS } from '../../hooks/useModel';
-import { toAgentFormData } from '../../utils/agentFormData';
+import {
+  knowledgeBaseSelection,
+  toAgentFormData,
+} from '../../utils/agentFormData';
 
 const AgentBuilderEditPage: React.FC = () => {
   const { t } = useTranslation();
@@ -101,6 +104,7 @@ const AgentBuilderEditPage: React.FC = () => {
           codeExecutionEnabled: formData.codeExecutionEnabled,
           webSearchEnabled: formData.webSearchEnabled,
           documentSearchEnabled: formData.documentSearchEnabled,
+          ...knowledgeBaseSelection(formData),
           isPublic: formData.isPublic,
           tags: formData.tags,
           agentId,
@@ -122,6 +126,7 @@ const AgentBuilderEditPage: React.FC = () => {
           codeExecutionEnabled: formData.codeExecutionEnabled,
           webSearchEnabled: formData.webSearchEnabled,
           documentSearchEnabled: formData.documentSearchEnabled,
+          ...knowledgeBaseSelection(formData),
           isPublic: formData.isPublic,
           tags: formData.tags,
         });
@@ -292,6 +297,7 @@ const AgentBuilderEditPage: React.FC = () => {
                       webSearchEnabled: currentFormData.webSearchEnabled,
                       documentSearchEnabled:
                         currentFormData.documentSearchEnabled,
+                      ...knowledgeBaseSelection(currentFormData),
                       isPublic: currentFormData.isPublic,
                       tags: currentFormData.tags,
                       isMyAgent: true,

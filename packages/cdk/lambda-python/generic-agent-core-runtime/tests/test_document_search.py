@@ -102,8 +102,56 @@ def test_the_endpoint_passes_on_the_token_it_verified(monkeypatch):
     TestClient(app_module.app).post("/invocations", json={**body, "id_token": "good"})
     assert seen["id_token"] == "good"
     assert seen["document_search_enabled"] is True
+    assert seen["document_search_knowledge_bases"] is None
 
     seen.clear()
     response = TestClient(app_module.app).post("/invocations", json={**body, "id_token": "forged"})
     assert seen == {}
     assert "Unauthorized" in response.text
+
+
+LAWS = {"key": "kb1", "label": "Laws", "description": "Laws and guidelines"}
+TEAM = {"key": "kb2", "label": "Team", "description": "Team procedures"}
+DEFAULT = {"key": "default", "label": "Default", "description": "The default knowledge base of this deployment"}
+
+
+def test_one_other_knowledge_base_keeps_the_tool_and_names_it():
+    client = FakeLambda({"results": []})
+    search_tool = make_document_search_tool(ARN, "t", [LAWS], client=client)
+    assert "knowledge_bases" not in search_tool.tool_spec["inputSchema"]["json"]["properties"]
+    search_tool(query="q")
+    assert client.calls[0][1]["knowledgeBaseKeys"] == ["kb1"]
+
+
+def test_several_knowledge_bases_are_offered_by_key():
+    client = FakeLambda({"results": [{"title": "Rules", "url": "https://x/rules.pdf", "text": "t", "knowledgeBase": "Laws"}]})
+    search_tool = make_document_search_tool(ARN, "t", [DEFAULT, LAWS, TEAM], client=client)
+    spec = search_tool.tool_spec
+    assert spec["inputSchema"]["json"]["properties"]["knowledge_bases"]["items"]["enum"] == ["default", "kb1", "kb2"]
+    assert "kb1: Laws — Laws and guidelines" in spec["description"]
+
+    answer = search_tool(query="q", knowledge_bases=["kb2", "kb9"])
+    assert client.calls[-1][1]["knowledgeBaseKeys"] == ["kb2"]
+    assert json.loads(answer)[0]["cite_as"] == "[Rules](https://x/rules.pdf)"
+    # Without a choice, all of them
+    search_tool(query="q")
+    assert client.calls[-1][1]["knowledgeBaseKeys"] == ["default", "kb1", "kb2"]
+
+
+def test_the_agent_offers_only_the_knowledge_bases_the_deployment_has(monkeypatch):
+    made = {}
+
+    def fake_make(function_arn, id_token, knowledge_bases=None, client=None):
+        made["keys"] = [kb["key"] for kb in knowledge_bases]
+        return make_document_search_tool(function_arn, id_token, knowledge_bases, client=FakeLambda({"results": []}))
+
+    monkeypatch.setattr(agent_module, "make_document_search_tool", fake_make)
+    config = {"documentSearchFunction": ARN, "documentSearchKnowledgeBases": [LAWS, TEAM]}
+    run_agent(monkeypatch, document_search_enabled=True, id_token="t", file_config=config, document_search_knowledge_bases=["kb2", "kb9"])
+    assert made["keys"] == ["kb2"]
+    # An agent saved before the choice existed searches the default one
+    run_agent(monkeypatch, document_search_enabled=True, id_token="t", file_config=config)
+    assert made["keys"] == ["default"]
+    # Nothing the deployment has: the default one
+    run_agent(monkeypatch, document_search_enabled=True, id_token="t", file_config={"documentSearchFunction": ARN}, document_search_knowledge_bases=["kb1"])
+    assert made["keys"] == ["default"]

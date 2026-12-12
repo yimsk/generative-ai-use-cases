@@ -12,7 +12,7 @@ from strands.models import BedrockModel
 
 from . import sandbox
 from .config import extract_model_info, get_code_interpreter_prompt, get_max_iterations, get_max_tokens, get_system_prompt, supports_prompt_cache, supports_tools_cache
-from .document_search import make_document_search_tool
+from .document_search import allowed_knowledge_bases, make_document_search_tool
 from .tools import ToolManager
 from .types import Message, ModelInfo
 from .utils import (
@@ -66,6 +66,7 @@ class AgentManager:
         file_config: dict | None = None,
         document_search_enabled: bool | None = False,
         id_token: str | None = None,
+        document_search_knowledge_bases: list[str] | None = None,
     ) -> AsyncGenerator[str]:
         """Process a request and yield streaming responses as raw events"""
         try:
@@ -95,7 +96,9 @@ class AgentManager:
                 file_config=file_config,
             )
             if document_search:
-                tools.append(make_document_search_tool(document_search_function, id_token))
+                # Only the knowledge bases the deployment has; without a choice, the default one
+                knowledge_bases = allowed_knowledge_bases(document_search_knowledge_bases, (file_config or {}).get("documentSearchKnowledgeBases"))
+                tools.append(make_document_search_tool(document_search_function, id_token, knowledge_bases))
             logger.info(f"Loaded {len(tools)} tools (code execution: {code_execution_enabled}, web search: {web_search_enabled}, document search: {document_search})")
 
             # Log agent info

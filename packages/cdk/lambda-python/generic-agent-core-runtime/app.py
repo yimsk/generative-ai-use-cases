@@ -74,6 +74,7 @@ async def invocations(request: Request):
         code_execution_enabled = request_data.get("code_execution_enabled", False)
         web_search_enabled = request_data.get("web_search_enabled", False)
         document_search_enabled = request_data.get("document_search_enabled", False)
+        document_search_knowledge_bases = request_data.get("document_search_knowledge_bases")
 
         # Validate required fields
         if not model_info:
@@ -114,6 +115,7 @@ async def invocations(request: Request):
                     user_sub=user_sub,
                     file_config=config,
                     document_search_enabled=document_search_enabled,
+                    document_search_knowledge_bases=document_search_knowledge_bases,
                     # Only a token verified above searches documents as its user
                     id_token=request_data.get("id_token") if user_sub else None,
                 ):

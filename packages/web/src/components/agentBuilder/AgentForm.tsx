@@ -13,6 +13,11 @@ import { toAgentFormData } from '../../utils/agentFormData';
 import usePromptGeneration from '../../hooks/usePromptGeneration';
 import useMCPServers from '../../hooks/useMCPServers';
 import { PiSparkle, PiStop } from 'react-icons/pi';
+import KbSelector from '../KbSelector';
+import {
+  allKnowledgeBaseKeys,
+  hasAdditionalKnowledgeBases,
+} from '../../utils/knowledgeBases';
 
 export interface AgentFormData {
   name: string;
@@ -23,6 +28,8 @@ export interface AgentFormData {
   codeExecutionEnabled: boolean;
   webSearchEnabled: boolean;
   documentSearchEnabled: boolean;
+  // Keys of the knowledge bases the document search may use
+  documentSearchKnowledgeBases: string[];
   isPublic: boolean;
   tags: string[];
 }
@@ -145,6 +152,10 @@ const AgentForm: React.FC<AgentFormProps> = ({
         documentSearchEnabled:
           documentSearchEnabledByDeployment &&
           suggestedBuiltInTools.includes('documentSearch'),
+        // A suggested document search may use every knowledge base
+        ...(suggestedBuiltInTools.includes('documentSearch') && {
+          documentSearchKnowledgeBases: allKnowledgeBaseKeys(),
+        }),
       }));
     }
   }, [
@@ -467,6 +478,24 @@ const AgentForm: React.FC<AgentFormProps> = ({
                 <p className="mt-1 text-xs text-gray-500">
                   {t('agent_builder.document_search_description')}
                 </p>
+                {formData.documentSearchEnabled &&
+                  hasAdditionalKnowledgeBases() && (
+                    <div className="mt-2">
+                      <p className="mb-2 text-xs font-medium text-gray-700">
+                        {t('agent_builder.document_search_knowledge_bases')}
+                      </p>
+                      <KbSelector
+                        idPrefix="agent-knowledge-base"
+                        selected={formData.documentSearchKnowledgeBases}
+                        onChange={(keys) =>
+                          setFormData({
+                            ...formData,
+                            documentSearchKnowledgeBases: keys,
+                          })
+                        }
+                      />
+                    </div>
+                  )}
               </div>
             </div>
           )}
