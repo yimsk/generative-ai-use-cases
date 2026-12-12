@@ -20,6 +20,7 @@ import {
   AgentCoreConfiguration,
   Flow,
   HiddenUseCases,
+  KnowledgeBaseInfo,
   ModelConfiguration,
 } from 'generative-ai-use-cases';
 import { ComputeType } from 'aws-cdk-lib/aws-codebuild';
@@ -33,6 +34,7 @@ export interface WebProps {
   readonly ragEnabled: boolean;
   readonly ragKnowledgeBaseEnabled: boolean;
   readonly ragKnowledgeBaseStorageType: string;
+  readonly additionalKnowledgeBases?: KnowledgeBaseInfo[];
   readonly agentEnabled: boolean;
   readonly flows?: Flow[];
   readonly flowStreamFunctionArn: string;
@@ -280,6 +282,12 @@ export class Web extends Construct {
           props.ragKnowledgeBaseEnabled.toString(),
         VITE_APP_RAG_KNOWLEDGE_BASE_STORAGE_TYPE:
           props.ragKnowledgeBaseStorageType,
+        ...(props.additionalKnowledgeBases &&
+          props.additionalKnowledgeBases.length > 0 && {
+            VITE_APP_RAG_KNOWLEDGE_BASE_ADDITIONAL: JSON.stringify(
+              props.additionalKnowledgeBases
+            ),
+          }),
         VITE_APP_AGENT_ENABLED: props.agentEnabled.toString(),
         VITE_APP_FLOWS: JSON.stringify(props.flows || []),
         VITE_APP_FLOW_STREAM_FUNCTION_ARN: props.flowStreamFunctionArn,

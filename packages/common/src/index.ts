@@ -3,6 +3,7 @@ export * from './application/media';
 export * from './application/textEncoding';
 export * from './application/transcribe';
 export * from './application/knowledgeBaseFilterSpec';
+export * from './application/knowledgeBases';
 export * from './custom/rag-knowledge-base';
 export * from './storage/file-keys';
 export * from './storage/chat-files';

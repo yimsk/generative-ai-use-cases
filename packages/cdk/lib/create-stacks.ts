@@ -11,6 +11,8 @@ import { ResearchAgentCoreStack } from './research-agent-core-stack';
 import { ProcessedStackInput } from './stack-input';
 import { VideoTmpBucketStack } from './video-tmp-bucket-stack';
 import { ClosedNetworkStack } from './closed-network-stack';
+import { AdditionalKnowledgeBaseInput } from './construct/api';
+import { additionalKnowledgeBaseKey } from '@generative-ai-use-cases/common';
 
 class DeletionPolicySetter implements cdk.IAspect {
   constructor(private readonly policy: cdk.RemovalPolicy) {}
@@ -74,6 +76,43 @@ export const createStacks = (app: cdk.App, params: ProcessedStackInput) => {
           crossRegionReferences: true,
         })
       : null;
+
+  // Additional knowledge bases. An entry without an id creates one like the
+  // primary knowledge base, without the sample documents. They are keyed by
+  // their position (kb1, kb2, ...), so the stack of an entry keeps its name.
+  const additionalRagKnowledgeBaseStacks: RagKnowledgeBaseStack[] = [];
+  const additionalKnowledgeBases: AdditionalKnowledgeBaseInput[] =
+    params.ragKnowledgeBaseAdditional.map((kb, index) => {
+      const key = additionalKnowledgeBaseKey(index);
+      const base = {
+        key,
+        label: kb.label,
+        description: kb.description,
+      };
+      if (kb.id) {
+        return { ...base, knowledgeBaseId: kb.id };
+      }
+      const stack = new RagKnowledgeBaseStack(
+        app,
+        `RagKnowledgeBaseStack${params.env}Additional${index + 1}`,
+        {
+          env: {
+            account: params.account,
+            region: params.modelRegion,
+          },
+          params: params,
+          collectionName: `genu${params.env.toLowerCase()}-${key}`,
+          deploySampleDocuments: false,
+          crossRegionReferences: true,
+        }
+      );
+      additionalRagKnowledgeBaseStacks.push(stack);
+      return {
+        ...base,
+        knowledgeBaseId: stack.knowledgeBaseId,
+        dataSourceBucketName: stack.dataSourceBucketName,
+      };
+    });
 
   // Agent
   if (params.crossAccountBedrockRoleArn) {
@@ -170,6 +209,7 @@ export const createStacks = (app: cdk.App, params: ProcessedStackInput) => {
       knowledgeBaseId: ragKnowledgeBaseStack?.knowledgeBaseId,
       knowledgeBaseDataSourceBucketName:
         ragKnowledgeBaseStack?.dataSourceBucketName,
+      additionalKnowledgeBases,
       agentStack: agentStack || undefined,
 
       // Agent Core
@@ -250,6 +290,7 @@ export const createStacks = (app: cdk.App, params: ProcessedStackInput) => {
     closedNetworkStack,
     cloudFrontWafStack,
     ragKnowledgeBaseStack,
+    additionalRagKnowledgeBaseStacks,
     agentStack,
     guardrailStack,
     agentCoreStack,

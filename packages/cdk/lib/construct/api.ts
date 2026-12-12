@@ -23,7 +23,12 @@ import {
   BucketEncryption,
   HttpMethods,
 } from 'aws-cdk-lib/aws-s3';
-import { Agent, AgentInfo, ModelConfiguration } from 'generative-ai-use-cases';
+import {
+  AdditionalKnowledgeBase,
+  Agent,
+  AgentInfo,
+  ModelConfiguration,
+} from 'generative-ai-use-cases';
 import {
   BEDROCK_IMAGE_GEN_MODELS,
   BEDROCK_VIDEO_GEN_MODELS,
@@ -62,6 +67,8 @@ export interface BackendApiProps {
   readonly table: Table;
   readonly statsTable: Table;
   readonly knowledgeBaseId?: string;
+  // More knowledge bases the RAG chat and agents may search
+  readonly additionalKnowledgeBases?: AdditionalKnowledgeBaseInput[];
   // Agent Builder agents may search the Knowledge Base (#1870)
   readonly agentDocumentSearchEnabled?: boolean;
   readonly agents?: string;
@@ -94,6 +101,11 @@ export interface BackendApiProps {
   // CORS
   readonly webUrl?: string;
 }
+
+// An additional knowledge base; dataSourceBucketName is set for one GenU created
+export type AdditionalKnowledgeBaseInput = AdditionalKnowledgeBase & {
+  dataSourceBucketName?: string;
+};
 
 export class Api extends Construct {
   readonly api: RestApi;
@@ -132,6 +144,29 @@ export class Api extends Construct {
       apiGatewayVpcEndpoint,
       additionalApiGatewayVpcEndpoints,
     } = props;
+
+    const additionalKnowledgeBases = props.additionalKnowledgeBases ?? [];
+    // Set only when there are additional knowledge bases, so a deployment
+    // without them synthesizes the same functions as before
+    const additionalKnowledgeBaseEnvironment: Record<string, string> =
+      additionalKnowledgeBases.length > 0
+        ? {
+            KNOWLEDGE_BASE_ADDITIONAL: JSON.stringify(
+              additionalKnowledgeBases.map(
+                (kb): AdditionalKnowledgeBase => ({
+                  key: kb.key,
+                  label: kb.label,
+                  description: kb.description,
+                  knowledgeBaseId: kb.knowledgeBaseId,
+                })
+              )
+            ),
+          }
+        : {};
+    // Data source buckets of the additional knowledge bases GenU created
+    const additionalKnowledgeBaseBuckets = additionalKnowledgeBases.flatMap(
+      (kb) => (kb.dataSourceBucketName ? [kb.dataSourceBucketName] : [])
+    );
 
     const builtinAgentsJson = props.agents || '[]';
     const customAgentsJson = JSON.stringify(props.customAgents);
@@ -264,6 +299,11 @@ export class Api extends Construct {
                 },
               ]
             : []),
+          ...additionalKnowledgeBaseBuckets.map((bucket) => ({
+            kind: 'knowledgeBase',
+            bucket,
+            prefix: KNOWLEDGE_BASE_DATA_SOURCE_PREFIX,
+          })),
           // Only for a Kendra index GenU created
           ...(props.dataSourceBucketName && props.dataSourcePrefix !== undefined
             ? [
@@ -436,6 +476,7 @@ export class Api extends Construct {
         // Usage of the use cases that do not save their messages (writer)
         STATS_TABLE_NAME: props.statsTable.tableName,
         KNOWLEDGE_BASE_ID: knowledgeBaseId ?? '',
+        ...additionalKnowledgeBaseEnvironment,
         ...(props.guardrailIdentify
           ? { GUARDRAIL_IDENTIFIER: props.guardrailIdentify }
           : {}),
@@ -471,6 +512,7 @@ export class Api extends Construct {
               USER_POOL_CLIENT_ID: userPoolClient.userPoolClientId,
               MODEL_REGION: modelRegion,
               KNOWLEDGE_BASE_ID: knowledgeBaseId,
+              ...additionalKnowledgeBaseEnvironment,
               KNOWLEDGE_BASE_HYBRID_SEARCH: JSON.stringify(
                 (props.ragKnowledgeBaseStorageType ?? 'opensearch') ===
                   'opensearch'
@@ -607,9 +649,16 @@ export class Api extends Construct {
 
     // Allow downloading source documents (and reading their metadata files)
     // from the Knowledge Base data source, limited to its inclusion prefix.
-    if (props.knowledgeBaseDataSourceBucketName && apiHandler.role) {
+    const knowledgeBaseBuckets = [
+      ...(props.knowledgeBaseDataSourceBucketName
+        ? [props.knowledgeBaseDataSourceBucketName]
+        : []),
+      ...additionalKnowledgeBaseBuckets,
+    ];
+    for (const knowledgeBaseBucket of knowledgeBaseBuckets) {
+      if (!apiHandler.role) break;
       allowS3AccessWithSourceIpCondition(
-        props.knowledgeBaseDataSourceBucketName,
+        knowledgeBaseBucket,
         apiHandler.role,
         'read',
         {
@@ -627,7 +676,7 @@ export class Api extends Construct {
           effect: Effect.ALLOW,
           actions: ['s3:GetObject'],
           resources: [
-            `arn:aws:s3:::${props.knowledgeBaseDataSourceBucketName}/${KNOWLEDGE_BASE_DATA_SOURCE_PREFIX}*.metadata.json`,
+            `arn:aws:s3:::${knowledgeBaseBucket}/${KNOWLEDGE_BASE_DATA_SOURCE_PREFIX}*.metadata.json`,
           ],
         })
       );
@@ -663,19 +712,22 @@ export class Api extends Construct {
       });
       apiHandler.role?.addToPrincipalPolicy(bedrockPolicy);
       predictStreamFunction.role?.addToPrincipalPolicy(bedrockPolicy);
-      // The document search only retrieves from the RAG knowledge base
+      // The document search only retrieves from the RAG knowledge bases
       agentDocumentSearchFunction?.role?.addToPrincipalPolicy(
         new PolicyStatement({
           effect: Effect.ALLOW,
           actions: ['bedrock:Retrieve'],
           resources: [
+            knowledgeBaseId,
+            ...additionalKnowledgeBases.map((kb) => kb.knowledgeBaseId),
+          ].map((resourceName) =>
             Stack.of(this).formatArn({
               service: 'bedrock',
               region: modelRegion,
               resource: 'knowledge-base',
-              resourceName: knowledgeBaseId,
-            }),
-          ],
+              resourceName,
+            })
+          ),
         })
       );
       invokeFlowFunction.role?.addToPrincipalPolicy(bedrockPolicy);

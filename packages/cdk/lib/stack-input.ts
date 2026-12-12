@@ -133,6 +133,19 @@ const baseStackInputSchema = z.object({
   // RAG KB
   ragKnowledgeBaseEnabled: z.boolean().default(false),
   ragKnowledgeBaseId: z.string().nullish(),
+  // More knowledge bases the RAG chat and Agent Builder agents may search,
+  // besides the one above. An entry with `id` uses that knowledge base; one
+  // without creates a knowledge base like the primary one. Entries are keyed
+  // by their position, so new ones are added at the end.
+  ragKnowledgeBaseAdditional: z
+    .array(
+      z.object({
+        label: z.string().min(1),
+        description: z.string(),
+        id: z.string().nullish(),
+      })
+    )
+    .default([]),
   // 'managed' creates a Bedrock Managed Knowledge Base: Bedrock keeps the
   // vectors and runs the embedding and reranking models, so no vector store
   // is created and embeddingModelId is not used.
@@ -333,6 +346,25 @@ export const stackInputSchema = baseStackInputSchema
       message:
         'ragKnowledgeBaseAdvancedParsing, ragKnowledgeBaseBinaryVector and ragKnowledgeBaseStandbyReplicas cannot be used with ragKnowledgeBaseStorageType=managed (a managed knowledge base parses documents and keeps the vectors itself)',
       path: ['ragKnowledgeBaseStorageType'],
+    }
+  )
+  .refine(
+    (data) =>
+      data.ragKnowledgeBaseAdditional.length === 0 ||
+      data.ragKnowledgeBaseEnabled,
+    {
+      message:
+        'ragKnowledgeBaseAdditional requires ragKnowledgeBaseEnabled=true',
+      path: ['ragKnowledgeBaseAdditional'],
+    }
+  )
+  .refine(
+    (data) =>
+      new Set(data.ragKnowledgeBaseAdditional.map((kb) => kb.label)).size ===
+      data.ragKnowledgeBaseAdditional.length,
+    {
+      message: 'The labels in ragKnowledgeBaseAdditional must be unique',
+      path: ['ragKnowledgeBaseAdditional'],
     }
   )
   .refine((data) => !(data.closedNetworkMode && data.researchAgentEnabled), {

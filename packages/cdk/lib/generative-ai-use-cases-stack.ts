@@ -38,6 +38,8 @@ import { StackOutputs } from './construct/stack-outputs';
 import { REMOTE_OUTPUT_KEYS } from './remote-output-keys';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import { ArnPrincipal, Effect, PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import { KnowledgeBaseInfo } from 'generative-ai-use-cases';
+import { AdditionalKnowledgeBaseInput } from './construct/api';
 import {
   AGENT_OUTPUT_CREATE_ONLY_CONDITION,
   AGENT_OUTPUT_KEY_PATTERN,
@@ -49,6 +51,7 @@ export interface GenerativeAiUseCasesStackProps extends StackProps {
   // RAG Knowledge Base
   readonly knowledgeBaseId?: string;
   readonly knowledgeBaseDataSourceBucketName?: string;
+  readonly additionalKnowledgeBases?: AdditionalKnowledgeBaseInput[];
   // Agent
   readonly agentStack?: Stack;
   // Agent Core
@@ -92,6 +95,11 @@ export class GenerativeAiUseCasesStack extends Stack {
     process.env.overrideWarningsEnabled = 'false';
 
     const params = props.params;
+    // What the browser and the agents know of the additional knowledge
+    // bases: no ids
+    const additionalKnowledgeBaseInfo: KnowledgeBaseInfo[] = (
+      props.additionalKnowledgeBases ?? []
+    ).map(({ key, label, description }) => ({ key, label, description }));
 
     // Values from other stacks are read with StackOutputs (no exports, read
     // again on every deploy)
@@ -259,6 +267,7 @@ export class GenerativeAiUseCasesStack extends Stack {
       table: database.table,
       statsTable: database.statsTable,
       knowledgeBaseId: params.ragKnowledgeBaseId || props.knowledgeBaseId,
+      additionalKnowledgeBases: props.additionalKnowledgeBases,
       agentDocumentSearchEnabled:
         params.agentBuilderEnabled &&
         params.ragKnowledgeBaseEnabled &&
@@ -323,6 +332,12 @@ export class GenerativeAiUseCasesStack extends Stack {
           ...(api.agentDocumentSearchFunction && {
             documentSearchFunction: api.agentDocumentSearchFunction.functionArn,
           }),
+          // The additional knowledge bases agents may pick; `default` is
+          // always there
+          ...(api.agentDocumentSearchFunction &&
+            additionalKnowledgeBaseInfo.length > 0 && {
+              documentSearchKnowledgeBases: additionalKnowledgeBaseInfo,
+            }),
         }),
       });
       // Agents search documents through this function with the caller's id
@@ -429,6 +444,7 @@ export class GenerativeAiUseCasesStack extends Stack {
       ragEnabled: params.ragEnabled,
       ragKnowledgeBaseEnabled: params.ragKnowledgeBaseEnabled,
       ragKnowledgeBaseStorageType: params.ragKnowledgeBaseStorageType,
+      additionalKnowledgeBases: additionalKnowledgeBaseInfo,
       agentEnabled: params.agentEnabled || params.agents.length > 0,
       flows: params.flows,
       flowStreamFunctionArn: api.invokeFlowFunction.functionArn,
@@ -574,6 +590,14 @@ export class GenerativeAiUseCasesStack extends Stack {
     new CfnOutput(this, 'RagKnowledgeBaseStorageType', {
       value: params.ragKnowledgeBaseStorageType,
     });
+
+    if (additionalKnowledgeBaseInfo.length > 0) {
+      new CfnOutput(this, 'RagKnowledgeBaseAdditional', {
+        value: Buffer.from(
+          JSON.stringify(additionalKnowledgeBaseInfo)
+        ).toString('base64'),
+      });
+    }
 
     new CfnOutput(this, 'AgentEnabled', {
       value: (params.agentEnabled || params.agents.length > 0).toString(),

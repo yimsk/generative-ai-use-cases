@@ -48,8 +48,20 @@ describe('document search of Agent Builder agents (#1870)', () => {
     ).toHaveLength(0);
   });
 
-  test('may only retrieve from the knowledge base', () => {
-    const resources = mainStack(both);
+  test.each([
+    ['the knowledge base', {}, 1],
+    [
+      'the knowledge bases, with additional ones',
+      {
+        ragKnowledgeBaseAdditional: [
+          { label: 'A', description: 'a', id: 'KBEXIST01' },
+          { label: 'B', description: 'b' },
+        ],
+      },
+      3,
+    ],
+  ])('may only retrieve from %s', (_, extra, knowledgeBases) => {
+    const resources = mainStack({ ...both, ...extra });
     const [fn] = searchFunctions(resources);
     const roleId = JSON.stringify(fn.Properties?.Role).match(
       /"Fn::GetAtt":\["([^"]+)"/
@@ -70,9 +82,10 @@ describe('document search of Agent Builder agents (#1870)', () => {
 
     expect(bedrockStatements).toHaveLength(1);
     expect(bedrockStatements[0].Action).toBe('bedrock:Retrieve');
-    expect(JSON.stringify(bedrockStatements[0].Resource)).toContain(
-      'knowledge-base/'
-    );
+    expect([bedrockStatements[0].Resource].flat()).toHaveLength(knowledgeBases);
+    expect(
+      JSON.stringify(bedrockStatements[0].Resource).match(/knowledge-base\//g)
+    ).toHaveLength(knowledgeBases);
   });
 
   test('is published to the runtimes, which alone may invoke it', () => {

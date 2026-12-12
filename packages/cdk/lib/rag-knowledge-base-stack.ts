@@ -168,7 +168,11 @@ const managedKnowledgeBaseSampleDocs = (dir: string): s3Deploy.ISource[] => {
 
 export interface RagKnowledgeBaseStackProps extends StackProps {
   params: ProcessedStackInput;
+  // Also names the vector store and the knowledge base. An OpenSearch
+  // Serverless collection name has at most 32 characters.
   collectionName?: string;
+  // Put the sample documents in the data source (the primary knowledge base)
+  deploySampleDocuments?: boolean;
   vectorIndexName?: string;
   vectorField?: string;
   metadataField?: string;
@@ -228,6 +232,11 @@ export class RagKnowledgeBaseStack extends Stack {
 
     const collectionName =
       props.collectionName ?? `generative-ai-use-cases-jp${env.toLowerCase()}`;
+    if (useOpenSearch && collectionName.length > 32) {
+      throw new Error(
+        `The OpenSearch Serverless collection name ${collectionName} is longer than 32 characters. Use a shorter env.`
+      );
+    }
     const vectorIndexName =
       props.vectorIndexName ?? 'bedrock-knowledge-base-default';
     const vectorField =
@@ -717,16 +726,18 @@ export class RagKnowledgeBaseStack extends Stack {
     const defaultPolicy = knowledgeBaseRole.node.findChild('DefaultPolicy');
     knowledgeBase.node.addDependency(defaultPolicy);
 
-    new s3Deploy.BucketDeployment(this, 'DeployDocs', {
-      sources: useManaged
-        ? managedKnowledgeBaseSampleDocs('./rag-docs')
-        : [s3Deploy.Source.asset('./rag-docs')],
-      destinationBucket: dataSourceBucket,
-      // There is a possibility that access logs are still in the same Bucket from the previous configuration, so this setting is left.
-      exclude: ['AccessLogs/*', 'logs*'],
-      prune: false,
-      memoryLimit: 1024,
-    });
+    if (props.deploySampleDocuments ?? true) {
+      new s3Deploy.BucketDeployment(this, 'DeployDocs', {
+        sources: useManaged
+          ? managedKnowledgeBaseSampleDocs('./rag-docs')
+          : [s3Deploy.Source.asset('./rag-docs')],
+        destinationBucket: dataSourceBucket,
+        // There is a possibility that access logs are still in the same Bucket from the previous configuration, so this setting is left.
+        exclude: ['AccessLogs/*', 'logs*'],
+        prune: false,
+        memoryLimit: 1024,
+      });
+    }
 
     this.knowledgeBaseId = knowledgeBase.ref;
     this.dataSourceBucketName = dataSourceBucket.bucketName;
