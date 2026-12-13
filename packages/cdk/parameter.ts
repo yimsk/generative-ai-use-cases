@@ -38,7 +38,14 @@ const envs: Record<string, Partial<StackInput>> = {
     ragKnowledgeBaseEnabled: true,
     ragKnowledgeBaseStorageType: 's3vectors',
     ragKnowledgeBaseAdditional: [
-      { label: 'Common', description: 'Documents shared by all teams' },
+      {
+        key: 'common',
+        // The label is shown as is in the UI of this deployment
+        // eslint-disable-next-line i18nhelper/no-jp-string
+        label: '共通',
+        description: 'Documents shared by all teams',
+        storageType: 's3vectors',
+      },
     ],
     agentBuilderEnabled: true,
     createGenericAgentCoreRuntime: true,
