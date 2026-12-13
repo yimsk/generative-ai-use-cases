@@ -21,6 +21,7 @@ packages/
 ├── web/                    # React + Vite + Tailwind frontend
 ├── types/                  # Types shared by web and cdk
 ├── common/                 # Code shared by web and cdk
+├── e2e/                    # Browser e2e tests that run against a deployed environment (not part of CI)
 └── eslint-plugin-i18nhelper/  # Lint rules that keep UI strings in i18n
 browser-extension/          # Browser extension
 docs/{en,ja,ko}/            # Documentation (MkDocs); README.md, README_ja.md, README_ko.md at the root
@@ -48,6 +49,7 @@ npm run cdk:test                    # CDK unit and snapshot tests
 npm run cdk:test:update-snapshot    # Update snapshots after an intended change
 npm run web:devw                    # Frontend against a deployed stack (see docs/en/DEVELOPMENT.md)
 npm run cdk:diff -- -c env=<env>    # Preview changes to a deployed environment
+npm run e2e:web --env=<env>         # Browser e2e tests against a deployed stack (see docs/en/DEVELOPMENT.md)
 ```
 
 `npm run lint` runs on `git commit` through Husky and lint-staged. Do not skip it with `--no-verify`.
