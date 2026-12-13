@@ -3,8 +3,10 @@ import { web } from '@e2e-dev/web';
 import { createAmazonBedrock } from '@ai-sdk/amazon-bedrock';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 
-// e2e sends anonymous usage data unless it is told not to. These tests do not
-// send it, however they are started.
+// e2e sends anonymous usage data unless it is told not to. `npm run e2e:web`
+// sets this variable before e2e starts, so nothing is sent. This line is for
+// an `npx e2e` started here directly, and it only takes effect once e2e has
+// read this file: set the variable in the shell to send nothing at all.
 process.env.E2E_TELEMETRY_DISABLED ??= '1';
 
 // The tests sign in on the username and password form, which an environment
@@ -14,6 +16,16 @@ if (process.env.VITE_APP_SAMLAUTH_ENABLED === 'true') {
   throw new Error(
     'The browser tests sign in with a username and a password. An environment with SAML authentication (samlAuthEnabled) is not supported.'
   );
+}
+
+// e2e reports an empty value by the name of its own setting, not by the name
+// of the variable, so the variable is named here.
+for (const name of ['WEB_URL', 'COGNITO_EMAIL', 'COGNITO_PASSWORD']) {
+  if (!process.env[name]) {
+    throw new Error(
+      `The environment variable ${name} is not set. See "End-to-End Tests" in docs/en/DEVELOPMENT.md.`
+    );
+  }
 }
 
 // The environment under test and the test user come from environment variables.
