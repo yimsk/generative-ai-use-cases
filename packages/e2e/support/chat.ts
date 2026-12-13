@@ -1,36 +1,27 @@
-import { expect } from 'e2e';
 import type { TestFixtures } from 'e2e';
-import type { WebFixtures } from '@e2e-dev/web';
 
+/**
+ * Send a message on a chat screen and check that the assistant replied.
+ * The tests do not check what the model answered.
+ */
 export async function sendAndExpectReply(
-  { screen, browser }: Pick<TestFixtures & WebFixtures, 'screen' | 'browser'>,
+  { agent }: Pick<TestFixtures, 'agent'>,
   question: string
 ) {
-  const input = screen.getByPlaceholder('Enter text');
-  await input.fill(question);
-  await input.press('Enter');
+  // The send button has no accessible name, and a step that taps such a
+  // control is not recorded for replay. Enter sends the message too.
+  await agent.act(
+    'Type the chat message {question} into the message box and press Enter to send it.',
+    { params: { question } }
+  );
 
-  // The question is shown as a user message.
-  await expect(screen.getByText(question)).toBeVisible();
-
-  // "Start over" appears when the chat has messages and is disabled while the
-  // model is generating, so it is enabled once the reply is complete. When
-  // sending fails, the app clears the chat and the button disappears.
-  // The tests do not check what the model answered.
-  await expect(screen.getByRole('button', 'Start over')).toBeEnabled({
-    timeout: 90_000,
-  });
-  await expect(screen.getByText(question)).toBeVisible();
-  await expect(
-    screen.getByRole('image', 'Icon-Service/64/Amazon-Bedrock_64_White')
-  ).toBeVisible();
-
-  // Errors are shown as toasts.
-  expect(
-    await browser.evaluate(
-      () =>
-        document.querySelectorAll('[data-sonner-toast][data-type="error"]')
-          .length
-    )
-  ).toBe(0);
+  await agent.waitFor(
+    'The message {question} is shown in the conversation, the assistant has finished its reply below it, and nothing is still being generated.',
+    { params: { question }, timeout: 90_000 }
+  );
+  // The chat history in the sidebar lists the titles of earlier chats, which
+  // are not part of this conversation.
+  await agent.assert(
+    'The conversation shows no error message. Ignore the chat history in the sidebar.'
+  );
 }

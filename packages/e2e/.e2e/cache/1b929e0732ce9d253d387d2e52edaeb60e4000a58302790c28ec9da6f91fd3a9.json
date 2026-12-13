@@ -1,0 +1,116 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-13T04:24:00.658Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap textbox \"入力してください\"",
+        "target": {
+          "role": "textbox",
+          "name": "入力してください",
+          "placeholder": "入力してください"
+        }
+      },
+      {
+        "name": "type",
+        "summary": "type \"Say hello in one short sentence.\" into textbox \"入力してください\"",
+        "target": {
+          "role": "textbox",
+          "name": "入力してください",
+          "placeholder": "入力してください"
+        },
+        "value": "Say hello in one short sentence."
+      },
+      {
+        "name": "press",
+        "summary": "press \"Enter\" on textbox \"入力してください\"",
+        "target": {
+          "role": "textbox",
+          "name": "入力してください",
+          "text": "Say hello in one short sentence.",
+          "placeholder": "入力してください"
+        },
+        "key": "Enter"
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/chat.e2e.ts::chat%3A%20send%20a%20message%20and%20get%20a%20reply",
+      "targetId": "chromium-ja",
+      "instructionDigest": "6714e60b25fef6b4ca21b38d127f3845e82631db9b6fd225da183b6549acee7e",
+      "paramsDigest": "47911817f92a7e0ac95a73f5561ba8268b43aa59423e464e447b812bb6a40823",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "amazon-bedrock",
+      "model": "global.anthropic.claude-haiku-5-5"
+    },
+    "summary": "Typed \"Say hello in one short sentence.\" into the message box (#n487) and pressed Enter. The message appears in the conversation (#n81005), the model combobox and send button are disabled, and \"最初からやり直す\" is shown, indicating the assistant is streaming a reply. The reply text had not yet rendered at…",
+    "startPath": "/chat",
+    "endPath": "/chat",
+    "endAnchors": [
+      {
+        "role": "checkbox",
+        "name": "システムプロンプトの表示"
+      },
+      {
+        "text": "システムプロンプトの表示"
+      },
+      {
+        "text": "Say hello in one short sentence."
+      },
+      {
+        "text": "▍"
+      },
+      {
+        "role": "button",
+        "name": "最初からやり直す"
+      },
+      {
+        "text": "最初からやり直す"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "プロンプト例を見る"
+      },
+      {
+        "text": "コンテンツ生成"
+      },
+      {
+        "text": "選択肢を与えて分類する"
+      },
+      {
+        "text": "情報抽出"
+      },
+      {
+        "text": "テキスト分析"
+      },
+      {
+        "text": "テキスト分析応用編"
+      },
+      {
+        "text": "ロールプレイによる対話"
+      },
+      {
+        "text": "コンテンツモデレーション"
+      }
+    ],
+    "endWaitMs": 13000,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "e955ca6c146ad7a59378a5617ab4edfa4ad35356e25ea41ba3739209288eb267",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "68fbfc860d12cb5b0a26cea9bcf5246671371901f47b926085c8bf02ab31cbbc",
+      "agentContextDigest": "e58eb6186f25afd9abf7ef4bc851c7dd4bfd06c893c356ddc50daff917f99be8"
+    }
+  }
+}

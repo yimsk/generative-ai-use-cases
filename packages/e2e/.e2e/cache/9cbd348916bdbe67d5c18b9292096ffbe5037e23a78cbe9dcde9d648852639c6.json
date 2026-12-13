@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-13T04:23:41.847Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "typeSecret",
+        "summary": "fill secret \"genu-username\" into textbox \"ユーザー名\" in \"サインイン\"",
+        "target": {
+          "role": "textbox",
+          "name": "ユーザー名",
+          "placeholder": "ユーザー名を入力",
+          "inputPurpose": "username",
+          "within": "サインイン"
+        },
+        "secret": "genu-username"
+      },
+      {
+        "name": "typeSecret",
+        "summary": "fill secret \"genu.password\" into textbox \"パスワード\" in \"サインイン\"",
+        "target": {
+          "role": "textbox",
+          "name": "パスワード",
+          "placeholder": "パスワードを入力",
+          "inputPurpose": "password",
+          "within": "サインイン"
+        },
+        "secret": "genu.password"
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"サインイン\"",
+        "target": {
+          "role": "button",
+          "name": "サインイン"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "setup::tests/auth.setup.e2e.ts::sign%20in%20as%20the%20test%20user",
+      "targetId": "chromium-ja",
+      "instructionDigest": "c98a7627be075104c42bf7e9d43e30f865b43770e71fe49bf516caf619d51539",
+      "paramsDigest": "18c7a3213390ec8eb2da92bb9847a934fe0eba02107b21fc259d4b7891c4864e",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "amazon-bedrock",
+      "model": "global.anthropic.claude-haiku-5-5"
+    },
+    "summary": "Filled the username and password secrets into the sign-in form and tapped サインイン. The button showed signing-in progress, then the app loaded the home page with the chat history sidebar and the signed-in user name (<secret:genu-username>) shown at the bottom left.",
+    "startPath": "/",
+    "endPath": "/",
+    "endAnchors": [
+      {
+        "text": "ユースケース"
+      },
+      {
+        "text": "ビルダー"
+      },
+      {
+        "text": "ユースケース (生成 AI)"
+      },
+      {
+        "text": "ホーム"
+      },
+      {
+        "text": "チャット"
+      },
+      {
+        "text": "RAG チャット"
+      },
+      {
+        "text": "Knowledge Base"
+      },
+      {
+        "text": "AgentCore"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "Loading..."
+      }
+    ],
+    "endWaitMs": 15819,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "e955ca6c146ad7a59378a5617ab4edfa4ad35356e25ea41ba3739209288eb267",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "68fbfc860d12cb5b0a26cea9bcf5246671371901f47b926085c8bf02ab31cbbc",
+      "agentContextDigest": "e58eb6186f25afd9abf7ef4bc851c7dd4bfd06c893c356ddc50daff917f99be8"
+    }
+  }
+}

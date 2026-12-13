@@ -6,7 +6,10 @@
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
+    "@ai-sdk/amazon-bedrock": "^5.0.159",
+    "@aws-sdk/credential-providers": "^3.1188.0",
     "@e2e-dev/web": "^0.17.2",
+    "ai": "^7.1.4",
     "e2e": "^0.26.1"
   }
 }

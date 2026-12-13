@@ -121,16 +121,19 @@ There are two end-to-end test suites. Both run against an environment that is al
 - GenU is deployed ([deployment to AWS](/README.md#deployment)) and you can run `aws` with credentials for that account. Both commands read the CloudFormation outputs of the stack through [setup-env.sh](/setup-env.sh), which needs the `aws` and `jq` commands.
 - Node.js 24.8 or later (22.22.3 or later on Node.js 22). The browser tests need it. Run `npm ci` first.
 - A Cognito user that can sign in with a password. Self sign-up can stay disabled. Create one with the commands in [E2E_README.md](/packages/cdk/test/lambda/api/E2E_README.md#create-test-user). Use a dedicated user, because the tests create chats in its history.
+- For the browser tests, access to a Claude model on Amazon Bedrock in the model region of the environment, with the same AWS credentials. The tests call it (Claude Haiku 5.5 by default) to check the results and, when a recording is missing or no longer matches the screen, to operate the app.
 - The first `npm run e2e:web` downloads Chromium.
 
 ### Environment variables
 
-| Variable                              | Used by   | Description                                                                                                                    |
-| ------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `COGNITO_EMAIL`, `COGNITO_PASSWORD`   | both      | The test user. You set them. The browser tests pass the password to e2e as a secret, so it is not shown to a model or in logs. |
-| `WEB_URL`                             | `e2e:web` | The URL of the web app. `setup-env.sh` sets it from the stack output `WebUrl`.                                                 |
-| `VITE_APP_RAG_KNOWLEDGE_BASE_ENABLED` | `e2e:web` | Set by `setup-env.sh`. When it is not `true`, the RAG chat test is skipped.                                                    |
-| `E2E_TELEMETRY_DISABLED`              | `e2e:web` | The script sets it to `1` so that e2e does not send telemetry.                                                                 |
+| Variable                              | Used by   | Description                                                                                                                                         |
+| ------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COGNITO_EMAIL`, `COGNITO_PASSWORD`   | both      | The test user. You set them. The browser tests pass both to e2e as secrets, so they are not shown to a model and are not written to the recordings. |
+| `WEB_URL`                             | `e2e:web` | The URL of the web app. `setup-env.sh` sets it from the stack output `WebUrl`.                                                                      |
+| `VITE_APP_RAG_KNOWLEDGE_BASE_ENABLED` | `e2e:web` | Set by `setup-env.sh`. When it is not `true`, the RAG chat test is skipped.                                                                         |
+| `E2E_MODEL_ID`                        | `e2e:web` | The Amazon Bedrock model the browser tests call. Default: `global.anthropic.claude-haiku-5-5`.                                                      |
+| `E2E_MODEL_REGION`                    | `e2e:web` | The region the model is called in. Default: the model region of the environment, which `setup-env.sh` sets.                                         |
+| `E2E_TELEMETRY_DISABLED`              | `e2e:web` | The script sets it to `1` so that e2e does not send telemetry.                                                                                      |
 
 ### Run the tests
 
@@ -141,8 +144,12 @@ export COGNITO_PASSWORD=<test user password>
 # API tests
 npm run e2e:api --env=<env>
 
-# Browser tests
+# Browser tests (English UI)
 npm run e2e:web --env=<env>
+
+# Browser tests in the Japanese or Korean UI
+npm run e2e:web --env=<env> --target=chromium-ja
+npm run e2e:web --env=<env> --target=chromium-ko
 
 # Run one file of the browser tests
 npm run e2e:web --env=<env> -- tests/chat.e2e.ts
@@ -152,22 +159,21 @@ If `--env` is omitted, `context.env` in `cdk.json` is used, as in `npm run web:d
 
 ### How the browser tests work
 
-- `packages/e2e/e2e.config.ts` takes the web app URL and the test user from the environment variables above. The browser language is fixed to English, so the locators use the English UI text.
-- `tests/auth.setup.e2e.ts` signs in once on the Amplify sign-in screen and saves the session. The other tests start already signed in.
+- `packages/e2e/e2e.config.ts` takes the web app URL and the test user from the environment variables above.
+- `tests/auth.setup.e2e.ts` signs in once on the sign-in screen and saves the session. The other tests start already signed in.
 - `tests/chat.e2e.ts` and `tests/rag-chat.e2e.ts` send a short question and check that a reply is completed and that no error is shown. They do not check what the model answered.
-- The tests find elements by role and name. No model is called. The run is started with `--strict-cache`, so a step written in natural language (`agent.act`) is replayed from the recordings in `packages/e2e/.e2e/cache/` and a stale recording fails the test instead of calling a model. The same commit gives the same result on every run.
+- The operations are written in natural language (`agent.act`). On the first run a model operates the app, and e2e records what it did in `packages/e2e/.e2e/cache/`. Later runs replay the recording without calling a model. When the screen has changed and the recording no longer matches, the model operates the app again and the recording is rewritten.
+- The results are checked by a model on every run (`agent.waitFor`, `agent.assert`), not by locators, so the tests do not depend on the wording or the structure of the screen. A run of the three tests makes about 9 model calls.
+- A recording names the controls in the language of the screen, so each language has its own target and its own recordings: `chromium` (English, the default), `chromium-ja` (Japanese) and `chromium-ko` (Korean). The instructions are the same English sentences for every target.
 - Reports, traces and screenshots of a run are written to `packages/e2e/.e2e/`. Open `trace.md` in the directory of a failed test to see the screen at the failure.
 
-### Add a test or re-record
+### Add a test or update the recordings
 
-Prefer locators such as `screen.getByRole(...)`. Use `agent.act` only where locators are impractical. It needs a model for the first run, which records the steps:
-
-1. Configure a model in `packages/e2e/e2e.config.ts` (see [Models](https://e2e.com/docs/models)). For Amazon Bedrock, install `@ai-sdk/amazon-bedrock` in `packages/e2e` and set `agents: { default: { model: bedrock('global.anthropic.claude-sonnet-4-6') } }`. AWS credentials are read from the environment, for example `AWS_PROFILE`.
-2. Run without `--strict-cache` so that e2e can write the recordings, from `packages/e2e` after `source ./setup-env.sh <env>`: `npx e2e run`.
+1. Write the operations with `agent.act` and the checks with `agent.waitFor` or `agent.assert`. Open the page with `browser.goto(path, { waitUntil: 'networkidle' })` before an `agent.act`, so that what the page loads late is not recorded as a result of the step.
+2. Run `npm run e2e:web --env=<env>` for each target. A new recording, or one that no longer matched, is written to `packages/e2e/.e2e/cache/`.
 3. Commit the changed files in `packages/e2e/.e2e/cache/`. Review them first: typed text is stored as it is.
-4. Run `npm run e2e:web` again to check that the recordings replay without a model.
 
-When the UI changes and a recording is stale, `npm run e2e:web` fails with `REPLAY_STALE`. Re-record as above.
+A step that taps a control without an accessible name is not recorded, and the model operates it on every run (the run output shows `not replayed`). Give the control a name, or do the step another way, as the chat tests send a message with Enter.
 
 ## Developing with AI Coding Agents
 

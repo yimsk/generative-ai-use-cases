@@ -1,29 +1,57 @@
 import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
+import { createAmazonBedrock } from '@ai-sdk/amazon-bedrock';
+import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 
 // The environment under test and the test user come from environment variables.
-// `npm run e2e --env=<env>` sets WEB_URL from the CloudFormation outputs
+// `npm run e2e:web --env=<env>` sets WEB_URL from the CloudFormation outputs
 // (see setup-env.sh). COGNITO_EMAIL and COGNITO_PASSWORD are the same
-// variables that `npm run cdk:test:e2e` reads.
+// variables that `npm run e2e:api` reads.
 const webUrl = process.env.WEB_URL ?? '';
+
+// The model that drives the app for `agent.act` steps without a recording and
+// judges `agent.waitFor` / `agent.assert`. It is called on Amazon Bedrock with
+// the AWS credentials of the shell, in the model region of the environment.
+const bedrock = createAmazonBedrock({
+  region:
+    process.env.E2E_MODEL_REGION ??
+    process.env.VITE_APP_MODEL_REGION ??
+    'us-east-1',
+  credentialProvider: fromNodeProviderChain(),
+});
+const model = bedrock(
+  process.env.E2E_MODEL_ID ?? 'global.anthropic.claude-haiku-5-5'
+);
+
+// The UI language follows the browser language, and a recording names the
+// controls in that language. Each target fixes one language and keeps its own
+// recordings, so a recording made on one machine replays on another.
+// `npm run e2e:web` runs `chromium`; `--target=chromium-ja` runs the Japanese UI.
+// (`ja`, not `ja-JP`: the app shows a language with a region in English.)
+const app = { url: webUrl, identity: 'generative-ai-use-cases' };
 
 export default {
   projectId: 'generative-ai-use-cases-e2e',
   targets: [
-    {
-      name: 'chromium',
-      // The UI language follows the browser language. Fix it to English so the
-      // locators below do not depend on the language of the machine that runs the tests.
-      engine: web({ locale: 'en-US' }),
-      app: { url: webUrl },
-    },
+    { name: 'chromium', engine: web({ locale: 'en-US' }), app },
+    { name: 'chromium-ja', engine: web({ locale: 'ja' }), app },
+    { name: 'chromium-ko', engine: web({ locale: 'ko' }), app },
   ],
+  agents: {
+    default: {
+      model,
+      context:
+        'The app is a generative AI chat application. A chat screen has a message box at the bottom; a sent message is shown in the conversation and the assistant streams its reply below it.',
+    },
+  },
   credentials: {
     genu: {
       username: process.env.COGNITO_EMAIL ?? '',
       password: process.env.COGNITO_PASSWORD ?? '',
     },
   },
+  // The username is typed as a secret, so that it stays out of the recordings.
+  secrets: { 'genu-username': process.env.COGNITO_EMAIL ?? '' },
   // Model streaming takes a while on a deployed environment.
   timeout: 180_000,
   workers: 1,

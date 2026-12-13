@@ -122,16 +122,19 @@ E2E テストは 2 種類あります。どちらもデプロイ済みの環境�
 - GenU がデプロイ済み ([AWS へのデプロイ](/README_ja.md#デプロイ)) で、そのアカウントの認証情報で `aws` コマンドが使えること。どちらのコマンドも [setup-env.sh](/setup-env.sh) 経由でスタックの CloudFormation Output を読むため、`aws` と `jq` が必要です。
 - Node.js 24.8 以上 (Node.js 22 の場合は 22.22.3 以上)。ブラウザテストで必要です。先に `npm ci` を実行してください。
 - パスワードでサインインできる Cognito ユーザー。セルフサインアップは無効のままで構いません。[E2E_README.md](/packages/cdk/test/lambda/api/E2E_README.md#create-test-user) のコマンドで作成します。テストが履歴にチャットを作成するため、専用のユーザーを使ってください。
+- ブラウザテストでは、環境のモデルリージョンで Amazon Bedrock の Claude のモデルを、同じ AWS の認証情報で呼び出せること。テストは結果の確認と、記録がないか画面と合わなくなったときのアプリの操作に、このモデル (デフォルトは Claude Haiku 5.5) を使います。
 - 初回の `npm run e2e:web` で Chromium をダウンロードします。
 
 ### 環境変数
 
-| 変数                                  | 使うコマンド | 説明                                                                                                                            |
-| ------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `COGNITO_EMAIL`, `COGNITO_PASSWORD`   | 両方         | テスト用ユーザー。自分で設定します。ブラウザテストはパスワードを e2e の secret として渡すため、モデルやログには表示されません。 |
-| `WEB_URL`                             | `e2e:web`    | Web アプリの URL。`setup-env.sh` がスタックの Output `WebUrl` から設定します。                                                  |
-| `VITE_APP_RAG_KNOWLEDGE_BASE_ENABLED` | `e2e:web`    | `setup-env.sh` が設定します。`true` でない場合、RAG チャットのテストはスキップされます。                                        |
-| `E2E_TELEMETRY_DISABLED`              | `e2e:web`    | e2e がテレメトリを送らないよう、スクリプトが `1` を設定します。                                                                 |
+| 変数                                  | 使うコマンド | 説明                                                                                                                                    |
+| ------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `COGNITO_EMAIL`, `COGNITO_PASSWORD`   | 両方         | テスト用ユーザー。自分で設定します。ブラウザテストはどちらも e2e の secret として渡すため、モデルには表示されず、記録にも書かれません。 |
+| `WEB_URL`                             | `e2e:web`    | Web アプリの URL。`setup-env.sh` がスタックの Output `WebUrl` から設定します。                                                          |
+| `VITE_APP_RAG_KNOWLEDGE_BASE_ENABLED` | `e2e:web`    | `setup-env.sh` が設定します。`true` でない場合、RAG チャットのテストはスキップされます。                                                |
+| `E2E_MODEL_ID`                        | `e2e:web`    | ブラウザテストが呼び出す Amazon Bedrock のモデル。デフォルトは `global.anthropic.claude-haiku-5-5` です。                               |
+| `E2E_MODEL_REGION`                    | `e2e:web`    | モデルを呼び出すリージョン。デフォルトは、`setup-env.sh` が設定する環境のモデルリージョンです。                                         |
+| `E2E_TELEMETRY_DISABLED`              | `e2e:web`    | e2e がテレメトリを送らないよう、スクリプトが `1` を設定します。                                                                         |
 
 ### テストの実行
 
@@ -142,33 +145,36 @@ export COGNITO_PASSWORD=<テスト用ユーザーのパスワード>
 # API テスト
 npm run e2e:api --env=<env>
 
-# ブラウザテスト
+# ブラウザテスト (英語の画面)
 npm run e2e:web --env=<env>
 
-# ブラウザテストのうち 1 ファイルだけ実行
+# 日本語、韓国語の画面でのブラウザテスト
+npm run e2e:web --env=<env> --target=chromium-ja
+npm run e2e:web --env=<env> --target=chromium-ko
+
+# ブラウザテストの 1 ファイルだけを実行
 npm run e2e:web --env=<env> -- tests/chat.e2e.ts
 ```
 
-`--env` を省略すると、`npm run web:devw` と同じく `cdk.json` の `context.env` を使います。別の AWS プロファイルを使う場合は、事前に `AWS_PROFILE` と `AWS_REGION` を設定してください。
+`--env` を省略すると、`npm run web:devw` と同じく `cdk.json` の `context.env` が使われます。別の AWS プロファイルを使う場合は、事前に `AWS_PROFILE` と `AWS_REGION` を設定してください。
 
 ### ブラウザテストの仕組み
 
-- `packages/e2e/e2e.config.ts` が、Web アプリの URL とテスト用ユーザーを上記の環境変数から読みます。ブラウザの言語は英語に固定しているため、ロケーターは英語の UI 文言を使います。
-- `tests/auth.setup.e2e.ts` が Amplify のサインイン画面で 1 回だけサインインし、セッションを保存します。ほかのテストはサインイン済みの状態で始まります。
+- `packages/e2e/e2e.config.ts` は、Web アプリの URL とテスト用ユーザーを上記の環境変数から読みます。
+- `tests/auth.setup.e2e.ts` がサインイン画面で 1 回サインインし、セッションを保存します。ほかのテストはサインイン済みの状態から始まります。
 - `tests/chat.e2e.ts` と `tests/rag-chat.e2e.ts` は短い質問を送り、返答が完了したこととエラーが表示されていないことを確認します。モデルの回答内容は確認しません。
-- 要素はロールと名前で探すため、モデルは呼び出しません。`--strict-cache` で実行するので、自然言語のステップ (`agent.act`) は `packages/e2e/.e2e/cache/` の記録から再生され、記録が古い場合はモデルを呼ばずにテストが失敗します。同じコミットなら毎回同じ結果になります。
-- 実行のレポート、トレース、スクリーンショットは `packages/e2e/.e2e/` に出力されます。失敗したテストのディレクトリにある `trace.md` で、失敗時の画面を確認できます。
+- 操作は自然言語 (`agent.act`) で書いています。最初の実行ではモデルがアプリを操作し、e2e がその操作を `packages/e2e/.e2e/cache/` に記録します。次の実行からは、モデルを呼ばずに記録を再生します。画面が変わって記録が合わなくなったときは、モデルが操作し直し、記録が書き替えられます。
+- 結果の確認は、ロケーターではなく、毎回モデルが行います (`agent.waitFor`、`agent.assert`)。そのため、テストは画面の文言や構造に依存しません。3 本のテストを 1 回実行すると、モデルを 9 回ほど呼び出します。
+- 記録は、画面の言語での部品の名前を持ちます。そのため、言語ごとに対象 (target) と記録を分けています。`chromium` (英語、デフォルト)、`chromium-ja` (日本語)、`chromium-ko` (韓国語) です。指示文は、どの対象でも同じ英語の文です。
+- 実行のレポート、トレース、スクリーンショットは `packages/e2e/.e2e/` に出力されます。失敗したテストのディレクトリにある `trace.md` を開くと、失敗時の画面を確認できます。
 
-### テストの追加と記録のやり直し
+### テストの追加と記録の更新
 
-`screen.getByRole(...)` などのロケーターを優先してください。ロケーターでは難しい場所にだけ `agent.act` を使います。`agent.act` は、最初の実行でステップを記録するためにモデルが必要です。
+1. 操作は `agent.act`、確認は `agent.waitFor` か `agent.assert` で書きます。`agent.act` の前に `browser.goto(path, { waitUntil: 'networkidle' })` でページを開いてください。遅れて読み込まれるものが、操作の結果として記録されるのを防ぎます。
+2. 対象ごとに `npm run e2e:web --env=<env>` を実行します。新しい記録と、画面と合わなくなった記録が `packages/e2e/.e2e/cache/` に書かれます。
+3. `packages/e2e/.e2e/cache/` の変更されたファイルをコミットします。入力したテキストがそのまま保存されるため、先に内容を確認してください。
 
-1. `packages/e2e/e2e.config.ts` にモデルを設定します ([Models](https://e2e.com/docs/models))。Amazon Bedrock の場合は、`packages/e2e` に `@ai-sdk/amazon-bedrock` をインストールし、`agents: { default: { model: bedrock('global.anthropic.claude-sonnet-4-6') } }` を設定します。AWS の認証情報は `AWS_PROFILE` などの環境から読まれます。
-2. e2e が記録を書き込めるよう、`--strict-cache` を付けずに実行します。`source ./setup-env.sh <env>` のあと、`packages/e2e` で `npx e2e run` を実行します。
-3. `packages/e2e/.e2e/cache/` の変更をコミットします。入力した文字列はそのまま保存されるため、先に内容を確認してください。
-4. もう一度 `npm run e2e:web` を実行し、モデルなしで記録が再生されることを確認します。
-
-UI が変わって記録が古くなると、`npm run e2e:web` は `REPLAY_STALE` で失敗します。上の手順で記録し直してください。
+アクセシブルネームのない部品を押す操作は記録されず、毎回モデルが操作します (実行結果に `not replayed` と表示されます)。部品に名前を付けるか、チャットのテストが Enter でメッセージを送っているように、別の方法で操作してください。
 
 ## AI コーディングエージェントで開発する場合
 

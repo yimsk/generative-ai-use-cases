@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-13T04:23:16.630Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap textbox \"Enter text\"",
+        "target": {
+          "role": "textbox",
+          "name": "Enter text",
+          "placeholder": "Enter text"
+        }
+      },
+      {
+        "name": "type",
+        "summary": "type \"What is this application?\" into textbox \"Enter text\"",
+        "target": {
+          "role": "textbox",
+          "name": "Enter text",
+          "placeholder": "Enter text"
+        },
+        "value": "What is this application?"
+      },
+      {
+        "name": "press",
+        "summary": "press \"Enter\" on textbox \"Enter text\"",
+        "target": {
+          "role": "textbox",
+          "name": "Enter text",
+          "text": "What is this application?",
+          "placeholder": "Enter text"
+        },
+        "key": "Enter"
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/rag-chat.e2e.ts::RAG%20chat%20%28Knowledge%20Base%29%3A%20send%20a%20message%20and%20get%20a%20reply",
+      "targetId": "chromium",
+      "instructionDigest": "6714e60b25fef6b4ca21b38d127f3845e82631db9b6fd225da183b6549acee7e",
+      "paramsDigest": "f81aa48e93df24d0ea63f45bd91570ba1400e41bbf2c0010eebf59ef1d555265",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "amazon-bedrock",
+      "model": "global.anthropic.claude-haiku-5-5"
+    },
+    "summary": "Typed \"What is this application?\" into the message box (#n488) and pressed Enter. The message appeared in the conversation as a user turn (text \"What is this application?\"), the input cleared, and the assistant reply began streaming (typing indicator shown, \"Start over\" button disabled).",
+    "startPath": "/rag-knowledge-base",
+    "endPath": "/rag-knowledge-base",
+    "endAnchors": [
+      {
+        "role": "checkbox",
+        "name": "Show system prompt"
+      },
+      {
+        "text": "Show system prompt"
+      },
+      {
+        "text": "▍"
+      },
+      {
+        "role": "button",
+        "name": "Start over"
+      },
+      {
+        "text": "Start over"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "Content Generation"
+      },
+      {
+        "text": "Categorize with Choices"
+      },
+      {
+        "text": "Information Extraction"
+      },
+      {
+        "text": "Text Analysis"
+      },
+      {
+        "text": "Advanced Text Analysis"
+      },
+      {
+        "text": "Role-Playing Dialogue"
+      },
+      {
+        "text": "Content Moderation"
+      },
+      {
+        "text": "Programming"
+      }
+    ],
+    "endWaitMs": 11854,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "e955ca6c146ad7a59378a5617ab4edfa4ad35356e25ea41ba3739209288eb267",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "68fbfc860d12cb5b0a26cea9bcf5246671371901f47b926085c8bf02ab31cbbc",
+      "agentContextDigest": "e58eb6186f25afd9abf7ef4bc851c7dd4bfd06c893c356ddc50daff917f99be8"
+    }
+  }
+}

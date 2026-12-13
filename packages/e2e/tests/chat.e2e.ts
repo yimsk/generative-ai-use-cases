@@ -1,18 +1,13 @@
 import { test } from '@e2e-dev/web';
-import { expect } from 'e2e';
 import { sendAndExpectReply } from '../support/chat.ts';
 
 test(
   'chat: send a message and get a reply',
   { session: 'genu' },
-  async ({ app, screen, browser }) => {
-    await app.open('/chat');
-    await sendAndExpectReply(
-      { screen, browser },
-      'Say hello in one short sentence.'
-    );
-
-    // The token usage is shown under a reply when the model has finished it.
-    await expect(screen.getByRole('image', 'Output tokens')).toBeVisible();
+  async ({ browser, agent }) => {
+    // Wait for the page's own requests (the chat history in the sidebar) to
+    // finish, so that what loads late is not recorded as a result of the step.
+    await browser.goto('/chat', { waitUntil: 'networkidle' });
+    await sendAndExpectReply({ agent }, 'Say hello in one short sentence.');
   }
 );
