@@ -13,12 +13,10 @@ import {
 } from '@generative-ai-use-cases/common';
 import { initKnowledgeBaseS3Client } from './utils/bedrockClient';
 import { callerRetrievalFilters } from './utils/request';
+import { knowledgeBaseOfKey } from './utils/knowledgeBases';
 import { idTokenFromRequest, sendJson, sendText } from './utils/http';
 
 const MODEL_REGION = process.env.MODEL_REGION as string;
-const UNSUPPORTED_OPERATORS = unsupportedFilterOperators(
-  process.env.KNOWLEDGE_BASE_STORAGE_TYPE
-);
 const DOWNLOAD_URL_TTL_SECONDS = 60;
 
 /**
@@ -29,7 +27,8 @@ const DOWNLOAD_URL_TTL_SECONDS = 60;
  * `DOCUMENT_SOURCES` from CDK). Documents of a Knowledge Base or Kendra index
  * GenU did not create are not served. For a Knowledge Base document the retrieval
  * filters that apply to the caller must also hold for the document's
- * metadata, the same check retrieval applies. When filters apply and the
+ * metadata, the same check retrieval applies: the filters of the knowledge
+ * base whose data source holds it, with the operators of its storage type. When filters apply and the
  * document has no readable metadata file, or a filter cannot be evaluated,
  * the answer is 403.
  */
@@ -67,9 +66,14 @@ const readMetadata = async (
 const knowledgeBaseAllows = async (
   request: Request,
   client: S3Client,
-  location: S3ObjectLocation
+  location: S3ObjectLocation,
+  source: DocumentSource
 ): Promise<boolean> => {
-  const filters = await callerRetrievalFilters(idTokenFromRequest(request));
+  const knowledgeBase = knowledgeBaseOfKey(source.knowledgeBaseKey);
+  const filters = await callerRetrievalFilters(
+    idTokenFromRequest(request),
+    knowledgeBase.key
+  );
   if (filters === null) return false;
   if (filters.length === 0) return true;
 
@@ -77,7 +81,9 @@ const knowledgeBaseAllows = async (
   if (raw === null) return false;
   try {
     return evaluateFilters(filters, parseDocumentMetadata(raw), {
-      unsupportedOperators: UNSUPPORTED_OPERATORS,
+      unsupportedOperators: unsupportedFilterOperators(
+        knowledgeBase.storageType
+      ),
     });
   } catch (error) {
     if (error instanceof UnsupportedFilterError) {
@@ -105,7 +111,7 @@ export const sendDocumentDownloadUrl = async (
     client = await initKnowledgeBaseS3Client({
       region: location.region ?? MODEL_REGION,
     });
-    if (!(await knowledgeBaseAllows(request, client, location))) {
+    if (!(await knowledgeBaseAllows(request, client, location, source))) {
       return sendJson(response, 403, { message: 'Forbidden' });
     }
   } else {

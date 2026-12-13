@@ -287,19 +287,29 @@ const envs: Record<string, Partial<StackInput>> = {
     ragKnowledgeBaseEnabled: true,
     ragKnowledgeBaseStorageType: 's3vectors',
     ragKnowledgeBaseAdditional: [
-      { label: 'Shared', description: 'Laws and guidelines', id: 'XXXXXXXXXX' },
-      { label: 'Department', description: 'Procedures of the department' },
+      {
+        key: 'common',
+        label: 'Shared',
+        description: 'Laws and guidelines',
+        id: 'XXXXXXXXXX',
+      },
+      {
+        key: 'department',
+        label: 'Department',
+        description: 'Procedures of the department',
+        storageType: 'managed',
+      },
     ],
   },
 };
 ```
 
-- `label` (required, unique) and `description` are shown to users when they pick knowledge bases, and are given to the model and to agents so that they can choose. The primary knowledge base is shown as "Default".
-- An entry with `id` uses that existing knowledge base. An entry without `id` creates a knowledge base like the primary one, in the stack `RagKnowledgeBaseStackAdditional<n><env>` in `modelRegion` (`<n>` is the position of the entry, from 1). No sample documents are added to it.
-- Every knowledge base must use the same storage type as `ragKnowledgeBaseStorageType`, including those given by `id`.
-- Entries are identified by their position. Add new entries at the end, and do not remove or reorder existing ones: that would point an existing key (and the agents that use it) at another knowledge base, and an entry without `id` that moves gets a new stack.
-- The metadata filters (`hiddenStaticExplicitFilters`, the filters from the user's attributes and those picked in the RAG chat) apply to every knowledge base.
-- In the RAG chat, the advanced options list the knowledge bases; all are searched by default. With one selected, the answer comes from RetrieveAndGenerate as before. With several, each is searched with Retrieve, the passages are merged (reranked with `rerankingModelId` when it is set, otherwise ordered by score) and the model answers from them. Footnotes name the knowledge base of each source.
+- `key` (required) identifies the entry. Chats and agents store the keys of the knowledge bases they search, and a knowledge base GenU creates is named after it. It is a lowercase letter followed by up to 19 lowercase letters or digits (no hyphens: the key goes into the names of the stack, the vector store and the knowledge base, which have different rules and length limits), unique, and not `default` (the key of the primary knowledge base). Entries can be added, removed and reordered: the other entries keep their keys, stacks and knowledge bases. Do not change the key of an existing entry; that is a new entry, and for an entry without `id` a new stack.
+- `label` (required, unique) and `description` are only shown: to users when they pick knowledge bases, and to the model and to agents so that they can choose. The primary knowledge base is shown as "Default".
+- An entry with `id` uses that existing knowledge base. An entry without `id` creates a knowledge base like the primary one, in the stack `RagKnowledgeBaseStackAdditional<Key><env>` in `modelRegion` (`<Key>` is the key with its first letter in upper case, e.g. `RagKnowledgeBaseStackAdditionalCommondev`). No sample documents are added to it.
+- `storageType` (optional) is the storage type of the knowledge base: `opensearch`, `s3vectors` or `managed`, as for `ragKnowledgeBaseStorageType`, which it defaults to. Give the type of a knowledge base given by `id` when it differs from `ragKnowledgeBaseStorageType`, as GenU searches each knowledge base in the way its type takes. A knowledge base GenU creates gets `embeddingModelId`, `ragKnowledgeBaseAdvancedParsing`, `ragKnowledgeBaseBinaryVector`, `ragKnowledgeBaseStandbyReplicas` and the other options of the primary one, so the same rules apply: with `managed`, `ragKnowledgeBaseAdvancedParsing`, `ragKnowledgeBaseBinaryVector` and `ragKnowledgeBaseStandbyReplicas` must be `false`, and with `s3vectors`, `ragKnowledgeBaseBinaryVector` must be `false`. An OpenSearch Serverless collection name (`genu<env>-<key>`) has at most 32 characters.
+- The metadata filters apply to every knowledge base, unless one has its own (see [Metadata Filter Configuration](#metadata-filter-configuration)). A filter picked in the RAG chat is sent only to the knowledge bases that define it.
+- In the RAG chat, the advanced options list the knowledge bases; all are searched by default. With one selected, the answer comes from RetrieveAndGenerate (from agentic retrieval for a managed one) as before. With several managed ones only, they answer through agentic retrieval together. Otherwise each is searched with Retrieve, in the way its storage type takes (hybrid search only on OpenSearch). Before that search, the chat model rewrites a follow-up question with the conversation into one that stands alone (the first question of a chat is searched as it is), and with `queryDecompositionEnabled: true` also splits it into simpler queries, each searched. The passages are merged, reranked with `rerankingModelId` when it is set; without it, the best of each knowledge base come first, in turns, as scores of different knowledge bases cannot be compared. The model answers from them. Footnotes name the knowledge base of each source.
 - In the Agent Builder, the document search setting lists the knowledge bases the agent may search. A new agent may search all of them; an agent saved before searches the primary one until its creator picks others.
 - Each knowledge base has its own data source: upload documents under `docs/` of its S3 bucket (for a created one, the bucket in its stack) and sync its data source separately.
 
@@ -347,6 +357,31 @@ Filter settings can be configured in [packages/common/src/custom/rag-knowledge-b
 - `implicitFilters`: If specified, the LLM creates and applies filters for the specified metadata based on the user's question. (Example: Filtering by year mentioned in the user's question to search only data from that year) If an empty array, no filters are applied.
 - `hiddenStaticExplicitFilters`: Applies filters at the application level. (Example: Excluding data classified as secret)
 - `userDefinedExplicitFilters`: Defines filters displayed in the application UI.
+
+With [multiple Knowledge Bases](#using-multiple-knowledge-bases), the filters above apply to every knowledge base. To give a knowledge base its own filters, add an entry for it to `perKnowledgeBaseFilters` in the same file, under its key (`default` for the primary knowledge base, the `key` of its entry in `ragKnowledgeBaseAdditional` for the others). The entry is used for that knowledge base instead of all the filters above, not merged with them: a field it leaves out means no such filters for that knowledge base, and an empty entry `{}` searches it without filters. Copy the filters that should stay, such as access rules in `hiddenStaticExplicitFilters` or `getDynamicFilters`, into the entry.
+
+```typescript
+// packages/common/src/custom/rag-knowledge-base.ts
+export const perKnowledgeBaseFilters: Record<
+  string,
+  KnowledgeBaseFilterSettings
+> = {
+  // The knowledge base with the key 'common': only a year filter in the
+  // chat, and documents classified as secret are hidden
+  common: {
+    hiddenStaticExplicitFilters: [
+      { notIn: { key: 'classification', value: ['secret'] } },
+    ],
+    userDefinedExplicitFilters: [
+      { key: 'year', type: 'NUMBER', description: 'Year' },
+    ],
+  },
+};
+```
+
+The RAG chat offers the filters of the knowledge bases that are selected; a filter that only some of them define names them. A filter is matched by its metadata `key`, so give the same definition to a key in every knowledge base that uses it.
+
+S3 Vectors and managed knowledge bases do not support the operators `startsWith` and `stringContains`. The RAG chat offers for a filter only the operators that every selected knowledge base defining it supports. A picked filter with an operator a knowledge base does not support is not sent to that knowledge base, which is then searched without it. A knowledge base whose `hiddenStaticExplicitFilters` or `getDynamicFilters` use such an operator is not searched at all, in the RAG chat and in the document search of agents, so give those access rules only operators its storage type supports.
 
 ### Enabling Agent Chat Use Case
 
@@ -780,7 +815,7 @@ const envs: Record<string, Partial<StackInput>> = {
 
 With both `agentBuilderEnabled` and `ragKnowledgeBaseEnabled`, the agent settings offer "Enabling document search". An agent with it on searches the documents of the RAG chat (Knowledge Base) only when a question needs them, and cites them as Markdown links. There is nothing else to configure.
 
-- The search runs in a GenU Lambda function and always applies the same filters as the RAG chat (`hiddenStaticExplicitFilters` and the filters built from the user's id token). An agent finds only the documents that its user may see in the RAG chat, also when another user uses a public agent
+- The search runs in a GenU Lambda function and always applies the same filters as the RAG chat (`hiddenStaticExplicitFilters` and the filters built from the user's id token, those of each knowledge base when it has its own). An agent finds only the documents that its user may see in the RAG chat, also when another user uses a public agent
 - The AgentCore runtime calls the function with the user's id token. The runtime has no permission to search the Knowledge Base itself
 - Cited links work as in the RAG chat and open the documents
 

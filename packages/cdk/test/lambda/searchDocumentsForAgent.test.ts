@@ -2,7 +2,8 @@ const mockSend = jest.fn();
 const mockCallerFilters = jest.fn();
 jest.mock('../../lambda/utils/request', () => ({
   ...jest.requireActual('../../lambda/utils/request'),
-  callerRetrievalFilters: (...args: unknown[]) => mockCallerFilters(...args),
+  callerRetrievalFiltersByKnowledgeBase: (...args: unknown[]) =>
+    mockCallerFilters(...args),
 }));
 jest.mock('../../lambda/utils/bedrockClient', () => ({
   initBedrockAgentRuntimeClient: async () => ({
@@ -20,11 +21,15 @@ import {
 
 const sent = () => mockSend.mock.calls[0][0].input;
 const department = { equals: { key: 'department', value: 'sales' } };
+const teamOnly = { equals: { key: 'team', value: 'blue' } };
 
 beforeEach(() => {
   mockSend.mockReset();
   mockCallerFilters.mockReset();
-  mockCallerFilters.mockResolvedValue([department]);
+  // The caller's filters in each knowledge base
+  mockCallerFilters.mockResolvedValue((key: string) =>
+    key === 'team' ? [teamOnly] : [department]
+  );
   mockSend.mockResolvedValue({
     retrievalResults: [
       {
@@ -103,49 +108,105 @@ describe('search of Agent Builder agents (#1870)', () => {
 
 describe('search of several knowledge bases', () => {
   beforeEach(() => {
+    process.env.KNOWLEDGE_BASE_HYBRID_SEARCH = 'true';
     process.env.KNOWLEDGE_BASE_ADDITIONAL = JSON.stringify([
-      { key: 'kb1', label: 'Laws', description: 'l', knowledgeBaseId: 'KBLAW' },
-      { key: 'kb2', label: 'Team', description: 't', knowledgeBaseId: 'KBT' },
+      {
+        key: 'laws',
+        label: 'Laws',
+        description: 'l',
+        knowledgeBaseId: 'KBLAW',
+        storageType: 'managed',
+      },
+      {
+        key: 'team',
+        label: 'Team',
+        description: 't',
+        knowledgeBaseId: 'KBT',
+        storageType: 's3vectors',
+      },
     ]);
+    // Two passages each; the scores of the knowledge bases differ widely
     mockSend.mockImplementation(
-      async (command: { input: { knowledgeBaseId: string } }) => ({
-        retrievalResults: [
-          {
-            content: { text: `from ${command.input.knowledgeBaseId}` },
-            location: { s3Location: { uri: 's3://bucket/docs/a.pdf' } },
-            score: command.input.knowledgeBaseId === 'KBT' ? 0.9 : 0.3,
-          },
-        ],
-      })
+      async (command: { input: { knowledgeBaseId: string } }) => {
+        const id = command.input.knowledgeBaseId;
+        return {
+          retrievalResults: [1, 2].map((rank) => ({
+            content: { text: `${id} ${rank}` },
+            location: { s3Location: { uri: `s3://bucket/docs/${rank}.pdf` } },
+            score: (id === 'KBT' ? 0.9 : 0.3) - rank / 100,
+          })),
+        };
+      }
     );
   });
   afterEach(() => {
     delete process.env.KNOWLEDGE_BASE_ADDITIONAL;
+    delete process.env.KNOWLEDGE_BASE_HYBRID_SEARCH;
   });
 
   const inputs = () => mockSend.mock.calls.map(([c]) => c.input);
+  const configOf = (knowledgeBaseId: string) =>
+    inputs().find((i) => i.knowledgeBaseId === knowledgeBaseId)
+      .retrievalConfiguration;
 
-  test('searches each named one with the same filter, merged by score with labels', async () => {
+  test('searches each named one with its own filters and storage type, in turns, with labels', async () => {
     const res = await handler({
       idToken: 'token',
       query: 'q',
-      knowledgeBaseKeys: ['default', 'kb2'],
+      numberOfResults: 3,
+      knowledgeBaseKeys: ['default', 'laws', 'team'],
     });
-    expect(inputs().map((i) => i.knowledgeBaseId)).toEqual(['KB1', 'KBT']);
-    for (const input of inputs()) {
-      expect(input.retrievalConfiguration.vectorSearchConfiguration).toEqual(
-        expect.objectContaining({ numberOfResults: 5, filter: department })
-      );
-    }
-    // Retrieve only: nothing is reranked
-    expect(mockSend).toHaveBeenCalledTimes(2);
-    expect(
-      'results' in res &&
-        res.results.map((r) => [r.knowledgeBase, r.text, r.score])
-    ).toEqual([
-      ['Team', 'from KBT', 0.9],
-      ['Default', 'from KB1', 0.3],
+    expect(inputs().map((i) => i.knowledgeBaseId)).toEqual([
+      'KB1',
+      'KBLAW',
+      'KBT',
     ]);
+    for (const input of inputs()) {
+      expect(input.retrievalQuery).toEqual({ text: 'q' });
+    }
+    // The primary one is OpenSearch (hybrid), laws managed, team S3 Vectors
+    expect(configOf('KB1')).toEqual({
+      vectorSearchConfiguration: expect.objectContaining({
+        numberOfResults: 3,
+        overrideSearchType: 'HYBRID',
+        filter: department,
+      }),
+    });
+    expect(configOf('KBLAW')).toEqual({
+      managedSearchConfiguration: { numberOfResults: 3, filter: department },
+    });
+    expect(configOf('KBT').vectorSearchConfiguration).toEqual(
+      expect.objectContaining({ numberOfResults: 3, filter: teamOnly })
+    );
+    expect(configOf('KBT').vectorSearchConfiguration.overrideSearchType).toBe(
+      undefined
+    );
+    // Retrieve only: nothing is reranked
+    expect(mockSend).toHaveBeenCalledTimes(3);
+    // The best of each in turns, not by score, cut to the number asked for
+    expect(
+      'results' in res && res.results.map((r) => [r.knowledgeBase, r.text])
+    ).toEqual([
+      ['Default', 'KB1 1'],
+      ['Laws', 'KBLAW 1'],
+      ['Team', 'KBT 1'],
+    ]);
+  });
+
+  test('does not search one whose storage type refuses an operator of the caller filters', async () => {
+    const prefix = { startsWith: { key: 'department', value: 'sal' } };
+    mockCallerFilters.mockResolvedValue(() => [prefix]);
+    const res = await handler({
+      idToken: 'token',
+      query: 'q',
+      knowledgeBaseKeys: ['default', 'laws', 'team'],
+    });
+    // Laws is managed and team S3 Vectors: neither takes startsWith
+    expect(inputs().map((i) => i.knowledgeBaseId)).toEqual(['KB1']);
+    expect(configOf('KB1').vectorSearchConfiguration.filter).toEqual(prefix);
+    expect('results' in res && res.results.map((r) => r.knowledgeBase)).toEqual(
+      ['Default', 'Default']
+    );
   });
 
   test('without keys, searches the primary one, labelled', async () => {
@@ -159,9 +220,9 @@ describe('search of several knowledge bases', () => {
       await handler({
         idToken: 'token',
         query: 'q',
-        knowledgeBaseKeys: ['kb1', 'kb9'],
+        knowledgeBaseKeys: ['laws', 'nope'],
       })
-    ).toEqual({ error: 'Unknown knowledge bases: kb9' });
+    ).toEqual({ error: 'Unknown knowledge bases: nope' });
     expect(mockSend).not.toHaveBeenCalled();
   });
 });

@@ -62,13 +62,19 @@ jest.mock('../../../lambda/utils/auth', () => ({
 // A deployment that limits the documents by the caller's group, as the
 // examples in custom/rag-knowledge-base.ts do
 const groupFilter = { listContains: { key: 'groups', value: 'sales' } };
-jest.mock('@generative-ai-use-cases/common', () => ({
-  ...jest.requireActual('@generative-ai-use-cases/common'),
-  getDynamicFilters: (payload: { 'cognito:groups'?: string[] }) =>
-    (payload['cognito:groups'] ?? []).map((group) => ({
-      listContains: { key: 'groups', value: group },
-    })),
-}));
+jest.mock('@generative-ai-use-cases/common', () => {
+  const actual = jest.requireActual('@generative-ai-use-cases/common');
+  return {
+    ...actual,
+    knowledgeBaseFilters: (key: string) => ({
+      ...actual.knowledgeBaseFilters(key),
+      getDynamicFilters: (payload: { 'cognito:groups'?: string[] }) =>
+        (payload['cognito:groups'] ?? []).map((group) => ({
+          listContains: { key: 'groups', value: group },
+        })),
+    }),
+  };
+});
 
 let bedrockKbApi: ApiInterface;
 beforeAll(async () => {

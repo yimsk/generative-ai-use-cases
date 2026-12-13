@@ -134,7 +134,7 @@ describe('reading an agent in', () => {
   });
 
   it('carries the knowledge bases of the document search, as keys', () => {
-    const picked = { ...complete, documentSearchKnowledgeBases: ['kb1'] };
+    const picked = { ...complete, documentSearchKnowledgeBases: ['laws'] };
     expect(
       fromPortableAgent(JSON.parse(JSON.stringify(toPortableAgent(picked))))
     ).toEqual(picked);
@@ -142,9 +142,9 @@ describe('reading an agent in', () => {
       fromPortableAgent({
         name: 'x',
         systemPrompt: 'y',
-        documentSearchKnowledgeBases: ['kb1', 2, null],
+        documentSearchKnowledgeBases: ['laws', 2, null],
       }).documentSearchKnowledgeBases
-    ).toEqual(['kb1']);
+    ).toEqual(['laws']);
     // A file written before the choice existed has none
     expect(fromPortableAgent(complete)).not.toHaveProperty(
       'documentSearchKnowledgeBases'

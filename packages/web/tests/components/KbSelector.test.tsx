@@ -9,8 +9,18 @@ import KbSelector from '../../src/components/KbSelector';
 import { parseKnowledgeBaseInfo } from '../../src/utils/knowledgeBases';
 
 const knowledgeBases = [
-  { key: 'kb1', label: 'Laws', description: 'Laws and guidelines' },
-  { key: 'kb2', label: 'Team', description: 'Team procedures' },
+  {
+    key: 'laws',
+    label: 'Laws',
+    description: 'Laws and guidelines',
+    storageType: 's3vectors' as const,
+  },
+  {
+    key: 'team',
+    label: 'Team',
+    description: 'Team procedures',
+    storageType: 's3vectors' as const,
+  },
 ];
 
 const selector = (selected: string[]) => {
@@ -27,7 +37,7 @@ const selector = (selected: string[]) => {
 
 describe('KbSelector', () => {
   it('lists the default knowledge base first, then the others with their descriptions', () => {
-    selector(['default', 'kb1', 'kb2']);
+    selector(['default', 'laws', 'team']);
     const boxes = screen.getAllByRole('checkbox');
     expect(boxes).toHaveLength(3);
     expect(screen.getByLabelText('rag.default_knowledge_base')).toBe(boxes[0]);
@@ -36,15 +46,15 @@ describe('KbSelector', () => {
   });
 
   it('turns one off and on again, in the listed order', () => {
-    const onChange = selector(['default', 'kb2']);
+    const onChange = selector(['default', 'team']);
     fireEvent.click(screen.getByLabelText('Team'));
     expect(onChange).toHaveBeenLastCalledWith(['default']);
     fireEvent.click(screen.getByLabelText('Laws'));
-    expect(onChange).toHaveBeenLastCalledWith(['default', 'kb1', 'kb2']);
+    expect(onChange).toHaveBeenLastCalledWith(['default', 'laws', 'team']);
   });
 
   it('keeps the last selected one', () => {
-    const onChange = selector(['kb1']);
+    const onChange = selector(['laws']);
     const last = screen.getByLabelText('Laws') as HTMLInputElement;
     expect(last.disabled).toBe(true);
     fireEvent.click(last);
@@ -59,7 +69,7 @@ describe('parseKnowledgeBaseInfo', () => {
     );
     expect(parseKnowledgeBaseInfo(undefined)).toEqual([]);
     expect(parseKnowledgeBaseInfo('not json')).toEqual([]);
-    expect(parseKnowledgeBaseInfo(JSON.stringify([{ key: 'kb1' }]))).toEqual(
+    expect(parseKnowledgeBaseInfo(JSON.stringify([{ key: 'laws' }]))).toEqual(
       []
     );
   });

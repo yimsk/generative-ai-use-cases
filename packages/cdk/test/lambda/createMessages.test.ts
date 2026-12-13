@@ -450,7 +450,7 @@ describe('createMessages Lambda handler', () => {
       const result = await invokeHandler(
         handler,
         createAPIGatewayProxyEvent(
-          { messages: selection(JSON.stringify(['default', 'kb1'])) },
+          { messages: selection(JSON.stringify(['default', 'laws'])) },
           'chat123',
           'testUser'
         )

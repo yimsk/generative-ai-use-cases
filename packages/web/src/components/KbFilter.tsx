@@ -4,6 +4,7 @@ import { Input } from '@aws-amplify/ui-react';
 import { RetrievalFilter } from '@aws-sdk/client-bedrock-agent-runtime';
 import { useMemo } from 'react';
 import { Option } from '../components/FilterSelect';
+import { unsupportedFilterOperators } from '@generative-ai-use-cases/common';
 
 // Alowed operators for each filter type
 // https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_RetrievalFilter.html
@@ -39,36 +40,38 @@ const allowedOperators: Record<FilterType, RetrievalFilterOperator[]> = {
   ],
 };
 
-// A managed knowledge base has no prefix or substring filters, and no boolean
-// metadata
+// The storage type of the knowledge base of this deployment
+const primaryStorageType = import.meta.env
+  .VITE_APP_RAG_KNOWLEDGE_BASE_STORAGE_TYPE as string | undefined;
+
+// The operators every one of the knowledge bases takes: S3 Vectors and
+// managed knowledge bases have no prefix or substring filters
 // https://docs.aws.amazon.com/bedrock/latest/userguide/kb-managed-test-config.html
-const managedKnowledgeBase =
-  import.meta.env.VITE_APP_RAG_KNOWLEDGE_BASE_STORAGE_TYPE === 'managed';
-const unsupportedOnManaged: RetrievalFilterOperator[] = [
-  'startsWith',
-  'stringContains',
-];
-const operatorsFor = (type: FilterType): RetrievalFilterOperator[] =>
-  managedKnowledgeBase
-    ? allowedOperators[type].filter((op) => !unsupportedOnManaged.includes(op))
-    : allowedOperators[type];
+const operatorsFor = (
+  type: FilterType,
+  storageTypes: (string | undefined)[]
+): RetrievalFilterOperator[] => {
+  const unsupported = storageTypes.flatMap((type) =>
+    unsupportedFilterOperators(type)
+  );
+  return allowedOperators[type].filter((op) => !unsupported.includes(op));
+};
 
 const KbFilterFormElement: React.FC<{
   filterConfig: ExplicitFilterConfiguration;
   filter: RetrievalFilterLabel | null;
   setFilter: (f: RetrievalFilterLabel | null) => void;
-}> = ({ filterConfig, filter, setFilter }) => {
-  const defaultOperator = useMemo(
-    () => operatorsFor(filterConfig.type)[0],
-    [filterConfig.type]
+  // The storage types of the knowledge bases that get this filter
+  storageTypes: (string | undefined)[];
+}> = ({ filterConfig, filter, setFilter, storageTypes }) => {
+  const operators = useMemo(
+    () => operatorsFor(filterConfig.type, storageTypes),
+    [filterConfig.type, storageTypes]
   );
+  const defaultOperator = operators[0];
   const operatorOptions = useMemo(
-    () =>
-      operatorsFor(filterConfig.type).map((op) => ({
-        label: op,
-        value: op,
-      })),
-    [filterConfig.type]
+    () => operators.map((op) => ({ label: op, value: op })),
+    [operators]
   );
   const [operator, attribute] = useMemo(
     () =>
@@ -84,7 +87,7 @@ const KbFilterFormElement: React.FC<{
   );
   // A managed knowledge base has no boolean metadata, so it has nothing for a
   // boolean filter to match
-  if (managedKnowledgeBase && filterConfig.type === 'BOOLEAN') {
+  if (storageTypes.includes('managed') && filterConfig.type === 'BOOLEAN') {
     return null;
   }
 
@@ -226,7 +229,10 @@ export const KbFilter: React.FC<{
   filterConfigs: ExplicitFilterConfiguration[];
   filters: (RetrievalFilterLabel | null)[];
   setFilters: (f: (RetrievalFilterLabel | null)[]) => void;
-}> = ({ filterConfigs, filters, setFilters }) => {
+  // For each filter, the storage types of the knowledge bases that get it
+  // (by default, that of the knowledge base of this deployment)
+  storageTypes?: (string | undefined)[][];
+}> = ({ filterConfigs, filters, setFilters, storageTypes }) => {
   return (
     <div>
       {filterConfigs.map(
@@ -237,6 +243,7 @@ export const KbFilter: React.FC<{
               <KbFilterFormElement
                 filterConfig={filterConfig}
                 filter={filters[index]}
+                storageTypes={storageTypes?.[index] ?? [primaryStorageType]}
                 setFilter={(f: RetrievalFilterLabel | null) => {
                   const newFilters = [...filters];
                   newFilters[index] = f;

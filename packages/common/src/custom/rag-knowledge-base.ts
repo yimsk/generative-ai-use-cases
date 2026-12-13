@@ -143,3 +143,36 @@ export const userDefinedExplicitFilters: ExplicitFilterConfiguration[] = [
 
   // Customize Here
 ];
+
+// Filters for each knowledge base
+// The filters above apply to every knowledge base (the primary one and those in
+// ragKnowledgeBaseAdditional) that has no entry here. An entry, under the key of
+// the knowledge base ('default' for the primary one, the `key` of an entry of
+// ragKnowledgeBaseAdditional for the others), is used for that knowledge base
+// instead of all the filters above. A field the entry leaves out means no such
+// filters for that knowledge base: an empty entry `{}` searches it unfiltered.
+export type KnowledgeBaseFilterSettings = {
+  getDynamicFilters?: (
+    idTokenPayload: CognitoIdTokenPayload
+  ) => RetrievalFilter[];
+  implicitFilters?: MetadataAttributeSchema[];
+  hiddenStaticExplicitFilters?: RetrievalFilter[];
+  userDefinedExplicitFilters?: ExplicitFilterConfiguration[];
+};
+
+export const perKnowledgeBaseFilters: Record<
+  string,
+  KnowledgeBaseFilterSettings
+> = {
+  // Example: the knowledge base with the key 'common' shows only a year filter
+  // and hides documents classified as secret
+  // common: {
+  //   hiddenStaticExplicitFilters: [
+  //     { notIn: { key: 'classification', value: ['secret'] } },
+  //   ],
+  //   userDefinedExplicitFilters: [
+  //     { key: 'year', type: 'NUMBER', description: 'Year' },
+  //   ],
+  // },
+  // Customize Here
+};

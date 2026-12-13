@@ -8,12 +8,35 @@ jest.mock('../../../lambda/utils/bedrockClient', () => ({
   }),
 }));
 
+const LAWS = {
+  key: 'laws',
+  label: 'Laws',
+  description: 'laws',
+  knowledgeBaseId: 'KBLAW',
+  storageType: 's3vectors',
+};
+const HR = {
+  key: 'hr',
+  label: 'HR',
+  description: 'hr',
+  knowledgeBaseId: 'KBHR',
+  storageType: 's3vectors',
+};
+const TEAM = {
+  key: 'team',
+  label: 'Team',
+  description: 'team',
+  knowledgeBaseId: 'KBTEAM',
+  storageType: 'managed',
+};
+const configure = (entries: object[]) => {
+  process.env.KNOWLEDGE_BASE_ADDITIONAL = JSON.stringify(entries);
+};
+
 process.env.MODEL_REGION = 'ap-northeast-1';
 process.env.KNOWLEDGE_BASE_ID = 'KBPRIMARY';
-process.env.KNOWLEDGE_BASE_ADDITIONAL = JSON.stringify([
-  { key: 'kb1', label: 'Laws', description: 'laws', knowledgeBaseId: 'KBLAW' },
-  { key: 'kb2', label: 'Team', description: 'team', knowledgeBaseId: 'KBTEAM' },
-]);
+process.env.KNOWLEDGE_BASE_STORAGE_TYPE = 'opensearch';
+configure([LAWS, TEAM]);
 
 import {
   configuredKnowledgeBases,
@@ -29,23 +52,32 @@ const passage = (text: string, score: number) => ({
   score,
 });
 
-// Each knowledge base answers with its own passages
+// Each knowledge base answers with its own passages, best first. Their
+// scores are on different scales.
 const scores: Record<string, number[]> = {
-  KBPRIMARY: [0.5],
-  KBLAW: [0.9, 0.2],
-  KBTEAM: [0.7],
+  KBPRIMARY: [0.5, 0.45],
+  KBLAW: [0.9, 0.8, 0.7],
+  KBTEAM: [0.02],
 };
 
 beforeEach(() => {
+  configure([LAWS, TEAM]);
   mockSend.mockReset();
   mockSend.mockImplementation(
     async (command: { input: Record<string, unknown> }) => {
-      const { knowledgeBaseId } = command.input as { knowledgeBaseId?: string };
+      const { knowledgeBaseId, retrievalQuery } = command.input as {
+        knowledgeBaseId?: string;
+        retrievalQuery?: { text: string };
+      };
       if (knowledgeBaseId) {
+        // A second query finds the best passage again, and one more
+        const suffix = retrievalQuery?.text === 'second' ? ['0', 'b'] : null;
         return {
-          retrievalResults: scores[knowledgeBaseId].map((score, i) =>
-            passage(`${knowledgeBaseId}-${i}`, score)
-          ),
+          retrievalResults: suffix
+            ? suffix.map((s) => passage(`${knowledgeBaseId}-${s}`, 0.1))
+            : scores[knowledgeBaseId].map((score, i) =>
+                passage(`${knowledgeBaseId}-${i}`, score)
+              ),
         };
       }
       // Rerank: the reverse of the order given
@@ -66,8 +98,8 @@ describe('knowledge bases of the deployment', () => {
   test('the primary one comes first, keyed default', () => {
     expect(configuredKnowledgeBases().map((kb) => kb.key)).toEqual([
       'default',
-      'kb1',
-      'kb2',
+      'laws',
+      'team',
     ]);
   });
 
@@ -75,71 +107,114 @@ describe('knowledge bases of the deployment', () => {
     expect(selectKnowledgeBases(undefined).map((kb) => kb.key)).toEqual([
       'default',
     ]);
-    expect(selectKnowledgeBases(['kb2', 'nope']).map((kb) => kb.key)).toEqual([
-      'kb2',
+    expect(selectKnowledgeBases(['team', 'nope']).map((kb) => kb.key)).toEqual([
+      'team',
     ]);
     expect(selectKnowledgeBases(['nope']).map((kb) => kb.key)).toEqual([
       'default',
     ]);
   });
+
+  test('a saved key names the same knowledge base when entries are reordered or removed', () => {
+    const idsOf = (keys: string[]) =>
+      selectKnowledgeBases(keys).map((kb) => kb.knowledgeBaseId);
+    configure([LAWS, HR, TEAM]);
+    const before = idsOf(['team', 'laws']);
+    configure([TEAM, HR, LAWS]);
+    expect(idsOf(['team', 'laws']).sort()).toEqual([...before].sort());
+    configure([LAWS, TEAM]);
+    expect(idsOf(['team', 'laws']).sort()).toEqual([...before].sort());
+    expect(before.sort()).toEqual(['KBLAW', 'KBTEAM']);
+  });
 });
 
 describe('retrieval from several knowledge bases', () => {
   const options = {
-    query: 'expenses',
+    queries: ['expenses'],
     numberOfResults: 5,
-    maxResults: 3,
-    filter,
+    maxResults: 4,
+    filterOf: () => filter,
     region: 'ap-northeast-1',
   };
+  const retrieves = () =>
+    mockSend.mock.calls
+      .map(([c]) => c.input)
+      .filter((input) => input.knowledgeBaseId);
 
-  test('retrieves from each with the same filter, merged by score', async () => {
+  test('retrieves from each in the way of its storage type, with its filter', async () => {
+    const teamFilter = { equals: { key: 'team', value: 'blue' } };
+    await retrieveFromKnowledgeBases(configuredKnowledgeBases(), {
+      ...options,
+      filterOf: (kb) => (kb.key === 'team' ? teamFilter : filter),
+    });
+    const byId = Object.fromEntries(
+      retrieves().map((input) => [input.knowledgeBaseId, input])
+    );
+    expect(Object.keys(byId)).toEqual(['KBPRIMARY', 'KBLAW', 'KBTEAM']);
+    expect(byId.KBPRIMARY.retrievalConfiguration).toEqual({
+      vectorSearchConfiguration: expect.objectContaining({
+        overrideSearchType: 'HYBRID',
+        filter,
+      }),
+    });
+    expect(
+      byId.KBLAW.retrievalConfiguration.vectorSearchConfiguration
+        .overrideSearchType
+    ).toBeUndefined();
+    expect(byId.KBTEAM.retrievalConfiguration).toEqual({
+      managedSearchConfiguration: { numberOfResults: 5, filter: teamFilter },
+    });
+  });
+
+  test('without a reranking model, takes the best of each in turns, not by score', async () => {
     const res = await retrieveFromKnowledgeBases(
       configuredKnowledgeBases(),
       options
     );
+    expect(mockSend).toHaveBeenCalledTimes(3);
+    expect(texts(res)).toEqual([
+      'KBPRIMARY-0',
+      'KBLAW-0',
+      'KBTEAM-0',
+      'KBPRIMARY-1',
+    ]);
+    expect(res.map((p) => p.knowledgeBase.key)).toEqual([
+      'default',
+      'laws',
+      'team',
+      'default',
+    ]);
+  });
 
-    const retrieves = mockSend.mock.calls.map(([c]) => c.input);
-    expect(retrieves.map((input) => input.knowledgeBaseId)).toEqual([
-      'KBPRIMARY',
-      'KBLAW',
-      'KBTEAM',
+  test('searches with each query, and keeps a passage found twice once', async () => {
+    const res = await retrieveFromKnowledgeBases(
+      selectKnowledgeBases(['laws']),
+      { ...options, queries: ['expenses', 'second'], maxResults: 10 }
+    );
+    expect(retrieves().map((input) => input.retrievalQuery.text)).toEqual([
+      'expenses',
+      'second',
     ]);
-    for (const input of retrieves) {
-      expect(input.retrievalQuery).toEqual({ text: 'expenses' });
-      expect(input.retrievalConfiguration.vectorSearchConfiguration).toEqual(
-        expect.objectContaining({ numberOfResults: 5, filter })
-      );
-    }
-    // Ordered by score and cut to maxResults, each with its knowledge base
-    expect(texts(res)).toEqual(['KBLAW-0', 'KBTEAM-0', 'KBPRIMARY-0']);
-    expect(res.map((p) => p.knowledgeBase)).toEqual([
-      { key: 'kb1', label: 'Laws' },
-      { key: 'kb2', label: 'Team' },
-      { key: 'default', label: 'Default' },
-    ]);
+    expect(texts(res)).toEqual(['KBLAW-0', 'KBLAW-1', 'KBLAW-b', 'KBLAW-2']);
   });
 
   test('reranks the merged passages with the reranking model', async () => {
     const res = await retrieveFromKnowledgeBases(configuredKnowledgeBases(), {
       ...options,
+      maxResults: 3,
       rerankingModelArn: 'arn:rerank',
+      rerankQuery: 'standalone expenses',
     });
 
     const rerank = mockSend.mock.calls[3][0].input;
     expect(rerank.queries).toEqual([
-      { type: 'TEXT', textQuery: { text: 'expenses' } },
+      { type: 'TEXT', textQuery: { text: 'standalone expenses' } },
     ]);
-    expect(rerank.sources).toHaveLength(4);
+    expect(rerank.sources).toHaveLength(6);
     expect(rerank.rerankingConfiguration.bedrockRerankingConfiguration).toEqual(
       { numberOfResults: 3, modelConfiguration: { modelArn: 'arn:rerank' } }
     );
     // In the reranked order (the reverse of the retrieved one)
-    expect(texts(res)).toEqual(['KBTEAM-0', 'KBLAW-1', 'KBLAW-0']);
-  });
-
-  test('without a reranking model, nothing is reranked', async () => {
-    await retrieveFromKnowledgeBases(configuredKnowledgeBases(), options);
-    expect(mockSend).toHaveBeenCalledTimes(3);
+    expect(texts(res)).toEqual(['KBTEAM-0', 'KBLAW-2', 'KBLAW-1']);
   });
 });

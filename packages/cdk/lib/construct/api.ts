@@ -157,15 +157,22 @@ export class Api extends Construct {
                   key: kb.key,
                   label: kb.label,
                   description: kb.description,
+                  storageType: kb.storageType,
                   knowledgeBaseId: kb.knowledgeBaseId,
                 })
               )
             ),
+            // The storage type of the primary one; the requests differ by it
+            KNOWLEDGE_BASE_STORAGE_TYPE:
+              props.ragKnowledgeBaseStorageType ?? '',
           }
         : {};
     // Data source buckets of the additional knowledge bases GenU created
     const additionalKnowledgeBaseBuckets = additionalKnowledgeBases.flatMap(
-      (kb) => (kb.dataSourceBucketName ? [kb.dataSourceBucketName] : [])
+      (kb) =>
+        kb.dataSourceBucketName
+          ? [{ bucket: kb.dataSourceBucketName, knowledgeBaseKey: kb.key }]
+          : []
     );
 
     const builtinAgentsJson = props.agents || '[]';
@@ -288,6 +295,8 @@ export class Api extends Construct {
         TABLE_NAME: table.tableName,
         STATS_TABLE_NAME: props.statsTable.tableName,
         KNOWLEDGE_BASE_ID: knowledgeBaseId ?? '',
+        // The filters and the storage type of each, for document downloads
+        ...additionalKnowledgeBaseEnvironment,
         // Where cited documents may be downloaded from (GET /file/url).
         DOCUMENT_SOURCES: JSON.stringify([
           ...(props.knowledgeBaseDataSourceBucketName
@@ -299,11 +308,15 @@ export class Api extends Construct {
                 },
               ]
             : []),
-          ...additionalKnowledgeBaseBuckets.map((bucket) => ({
-            kind: 'knowledgeBase',
-            bucket,
-            prefix: KNOWLEDGE_BASE_DATA_SOURCE_PREFIX,
-          })),
+          // The key picks the filters a download is checked against
+          ...additionalKnowledgeBaseBuckets.map(
+            ({ bucket, knowledgeBaseKey }) => ({
+              kind: 'knowledgeBase',
+              bucket,
+              prefix: KNOWLEDGE_BASE_DATA_SOURCE_PREFIX,
+              knowledgeBaseKey,
+            })
+          ),
           // Only for a Kendra index GenU created
           ...(props.dataSourceBucketName && props.dataSourcePrefix !== undefined
             ? [
@@ -653,7 +666,7 @@ export class Api extends Construct {
       ...(props.knowledgeBaseDataSourceBucketName
         ? [props.knowledgeBaseDataSourceBucketName]
         : []),
-      ...additionalKnowledgeBaseBuckets,
+      ...additionalKnowledgeBaseBuckets.map(({ bucket }) => bucket),
     ];
     for (const knowledgeBaseBucket of knowledgeBaseBuckets) {
       if (!apiHandler.role) break;

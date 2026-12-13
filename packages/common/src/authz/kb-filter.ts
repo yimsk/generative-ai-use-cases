@@ -133,6 +133,25 @@ export const unsupportedFilterOperators = (
     ? ['startsWith', 'stringContains']
     : [];
 
+// The operators a filter uses, those of the filters it nests too
+const filterOperators = (filter: RetrievalFilter): string[] =>
+  Object.entries(filter ?? {})
+    .filter(([, operand]) => operand !== undefined)
+    .flatMap(([op, operand]) =>
+      (op === 'andAll' || op === 'orAll') && Array.isArray(operand)
+        ? [op, ...operand.flatMap((f) => filterOperators(f))]
+        : [op]
+    );
+
+/** True when the Knowledge Base takes every operator of the filter. */
+export const filterSupportedBy = (
+  filter: RetrievalFilter,
+  storageType: string | undefined
+): boolean => {
+  const unsupported = unsupportedFilterOperators(storageType);
+  return !filterOperators(filter).some((op) => unsupported.includes(op));
+};
+
 export type EvaluateFilterOptions = {
   /** Operators Retrieve refuses on this Knowledge Base; they throw here too. */
   unsupportedOperators?: string[];
