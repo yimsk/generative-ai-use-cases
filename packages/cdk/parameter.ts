@@ -31,6 +31,16 @@ const envs: Record<string, Partial<StackInput>> = {
     // Parameters for production environment
   },
   // If you need other environments, customize them as needed
+  // The environment the browser e2e tests (packages/e2e) run against
+  e2ecrew: {
+    account: '419109631005',
+    region: 'us-west-2',
+    modelRegion: 'us-west-2',
+    selfSignUpEnabled: false,
+    ragKnowledgeBaseEnabled: true,
+    ragKnowledgeBaseStorageType: 's3vectors',
+    speechToSpeechModelIds: [],
+  },
 };
 
 // For backward compatibility, get parameters from CDK Context > parameter.ts
