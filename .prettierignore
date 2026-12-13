@@ -6,3 +6,5 @@ cdk.out
 packages/web/dev-dist
 browser-extension/dist-firefox-v2
 **/*.geojson
+packages/e2e/.e2e/*
+!packages/e2e/.e2e/cache

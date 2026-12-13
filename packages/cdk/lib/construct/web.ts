@@ -260,6 +260,8 @@ export class Web extends Construct {
             'node_modules',
             'packages/cdk/**/*',
             '!packages/cdk/cdk.json',
+            // The browser e2e tests and the output of their runs are not part of the web build.
+            'packages/e2e',
             'packages/web/dist',
             'packages/web/dev-dist',
             'packages/web/node_modules',

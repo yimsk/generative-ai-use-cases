@@ -158,7 +158,7 @@ If `--env` is omitted, `context.env` in `cdk.json` is used, as in `npm run web:d
 
 ### How the browser tests work
 
-- `packages/e2e/e2e.config.ts` takes the web app URL and the test user from the environment variables above. It also turns off the anonymous usage data that e2e sends by default.
+- `packages/e2e/e2e.config.ts` takes the web app URL and the test user from the environment variables above. `npm run e2e:web` turns off the anonymous usage data that e2e sends by default (`E2E_TELEMETRY_DISABLED`).
 - `tests/auth.setup.e2e.ts` signs in once on the sign-in screen and saves the session. The other tests start already signed in. It fills the form by the attributes of the form fields, which are the same in every language, and calls no model. What appears after signing in is the menu, which differs by the features an environment has enabled, so a recording of this step would only replay on the environment it was made on.
 - `tests/chat.e2e.ts` and `tests/rag-chat.e2e.ts` send a short question and check that a reply is completed and that no error is shown. They do not check what GenU answered.
 - Typing a message is written in natural language (`agent.act`). On the first run the model of the tests operates the app, and e2e records what it did in `packages/e2e/.e2e/cache/`. Later runs replay the recording without calling a model. When the screen has changed and the recording no longer matches, the model operates the app again and the recording is rewritten. The message is then sent with the Enter key.
