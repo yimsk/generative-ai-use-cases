@@ -40,7 +40,6 @@ const model = bedrock(
 // controls in that language. Each target fixes one language and keeps its own
 // recordings, so a recording made on one machine replays on another.
 // `npm run e2e:web` runs `chromium`; `--target=chromium-ja` runs the Japanese UI.
-// (`ja`, not `ja-JP`: the app shows a language with a region in English.)
 // The identity and the environment label are part of the key of a recording.
 // They are fixed, so that the recordings replay on any deployed environment
 // and on a local `npm run web:devw`. `environment` is only a label of e2e: it
