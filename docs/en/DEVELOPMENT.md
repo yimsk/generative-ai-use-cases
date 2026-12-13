@@ -126,14 +126,14 @@ There are two end-to-end test suites. Both run against an environment that is al
 
 ### Environment variables
 
-| Variable                              | Used by   | Description                                                                                                                                         |
-| ------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COGNITO_EMAIL`, `COGNITO_PASSWORD`   | both      | The test user. You set them. The browser tests pass both to e2e as secrets, so they are not shown to a model and are not written to the recordings. |
-| `WEB_URL`                             | `e2e:web` | The URL of the web app. `setup-env.sh` sets it from the stack output `WebUrl`.                                                                      |
-| `VITE_APP_RAG_KNOWLEDGE_BASE_ENABLED` | `e2e:web` | Set by `setup-env.sh`. When it is not `true`, the RAG chat test is skipped.                                                                         |
-| `E2E_MODEL_ID`                        | `e2e:web` | The Amazon Bedrock model the browser tests call. Default: `global.anthropic.claude-haiku-5-5`.                                                      |
-| `E2E_MODEL_REGION`                    | `e2e:web` | The region the model is called in. Default: the model region of the environment, which `setup-env.sh` sets.                                         |
-| `E2E_TELEMETRY_DISABLED`              | `e2e:web` | The script sets it to `1` so that e2e does not send telemetry.                                                                                      |
+| Variable                              | Used by   | Description                                                                                                                                                        |
+| ------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `COGNITO_EMAIL`, `COGNITO_PASSWORD`   | both      | The test user. You set them. The browser tests type them into the sign-in form themselves, so they are not shown to a model and are not written to the recordings. |
+| `WEB_URL`                             | `e2e:web` | The URL of the web app. `setup-env.sh` sets it from the stack output `WebUrl`.                                                                                     |
+| `VITE_APP_RAG_KNOWLEDGE_BASE_ENABLED` | `e2e:web` | Set by `setup-env.sh`. When it is not `true`, the RAG chat test is skipped.                                                                                        |
+| `E2E_MODEL_ID`                        | `e2e:web` | The Amazon Bedrock model the browser tests call. Default: `global.anthropic.claude-haiku-5-5`.                                                                     |
+| `E2E_MODEL_REGION`                    | `e2e:web` | The region the model is called in. Default: the model region of the environment, which `setup-env.sh` sets.                                                        |
+| `E2E_TELEMETRY_DISABLED`              | `e2e:web` | The script sets it to `1` so that e2e does not send telemetry.                                                                                                     |
 
 ### Run the tests
 
@@ -160,10 +160,10 @@ If `--env` is omitted, `context.env` in `cdk.json` is used, as in `npm run web:d
 ### How the browser tests work
 
 - `packages/e2e/e2e.config.ts` takes the web app URL and the test user from the environment variables above.
-- `tests/auth.setup.e2e.ts` signs in once on the sign-in screen and saves the session. The other tests start already signed in.
+- `tests/auth.setup.e2e.ts` signs in once on the sign-in screen and saves the session. The other tests start already signed in. It fills the form by the attributes of the form fields, which are the same in every language, and calls no model. What appears after signing in is the menu, which differs by the features an environment has enabled, so a recording of this step would only replay on the environment it was made on.
 - `tests/chat.e2e.ts` and `tests/rag-chat.e2e.ts` send a short question and check that a reply is completed and that no error is shown. They do not check what the model answered.
-- The operations are written in natural language (`agent.act`). On the first run a model operates the app, and e2e records what it did in `packages/e2e/.e2e/cache/`. Later runs replay the recording without calling a model. When the screen has changed and the recording no longer matches, the model operates the app again and the recording is rewritten.
-- The results are checked by a model on every run (`agent.waitFor`, `agent.assert`), not by locators, so the tests do not depend on the wording or the structure of the screen. A run of the three tests makes about 9 model calls.
+- The other operations are written in natural language (`agent.act`). On the first run a model operates the app, and e2e records what it did in `packages/e2e/.e2e/cache/`. Later runs replay the recording without calling a model. When the screen has changed and the recording no longer matches, the model operates the app again and the recording is rewritten.
+- The results are checked by a model on every run (`agent.waitFor`, `agent.assert`), not by locators, so the tests do not depend on the wording or the structure of the screen. A run of the three tests makes about 8 model calls.
 - A recording names the controls in the language of the screen, so each language has its own target and its own recordings: `chromium` (English, the default), `chromium-ja` (Japanese) and `chromium-ko` (Korean). The instructions are the same English sentences for every target.
 - Reports, traces and screenshots of a run are written to `packages/e2e/.e2e/`. Open `trace.md` in the directory of a failed test to see the screen at the failure.
 

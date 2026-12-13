@@ -1,35 +1,35 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-13T04:25:15.295Z",
+  "createdAt": "2026-12-13T04:49:31.502Z",
   "payload": {
     "actions": [
       {
         "name": "tap",
-        "summary": "tap textbox \"텍스트 입력\"",
+        "summary": "tap textbox \"Enter text\"",
         "target": {
           "role": "textbox",
-          "name": "텍스트 입력",
-          "placeholder": "텍스트 입력"
+          "name": "Enter text",
+          "placeholder": "Enter text"
         }
       },
       {
         "name": "type",
-        "summary": "type \"Say hello in one short sentence.\" into textbox \"텍스트 입력\"",
+        "summary": "type \"Say hello in one short sentence.\" into textbox \"Enter text\"",
         "target": {
           "role": "textbox",
-          "name": "텍스트 입력",
-          "placeholder": "텍스트 입력"
+          "name": "Enter text",
+          "placeholder": "Enter text"
         },
         "value": "Say hello in one short sentence."
       },
       {
         "name": "press",
-        "summary": "press \"Enter\" on textbox \"텍스트 입력\"",
+        "summary": "press \"Enter\" on textbox \"Enter text\"",
         "target": {
           "role": "textbox",
-          "name": "텍스트 입력",
+          "name": "Enter text",
           "text": "Say hello in one short sentence.",
-          "placeholder": "텍스트 입력"
+          "placeholder": "Enter text"
         },
         "key": "Enter"
       }
@@ -40,7 +40,7 @@
     },
     "recordedFor": {
       "testId": "tests/chat.e2e.ts::chat%3A%20send%20a%20message%20and%20get%20a%20reply",
-      "targetId": "chromium-ko",
+      "targetId": "chromium",
       "instructionDigest": "6714e60b25fef6b4ca21b38d127f3845e82631db9b6fd225da183b6549acee7e",
       "paramsDigest": "47911817f92a7e0ac95a73f5561ba8268b43aa59423e464e447b812bb6a40823",
       "callIndex": 0,
@@ -50,16 +50,16 @@
       "provider": "amazon-bedrock",
       "model": "global.anthropic.claude-haiku-5-5"
     },
-    "summary": "Typed \"Say hello in one short sentence.\" into the message box and pressed Enter. The user message appears in the conversation, and the assistant reply is streaming (the \"다시 시작\" button and model selector are disabled while it generates). The send step succeeded.",
+    "summary": "Typed \"Say hello in one short sentence.\" into the message box and pressed Enter. The user message appears in the conversation and the assistant has started streaming a reply (the cursor \"▍\" is visible, Start over is disabled while generating).",
     "startPath": "/chat",
     "endPath": "/chat",
     "endAnchors": [
       {
         "role": "checkbox",
-        "name": "시스템 프롬프트 표시"
+        "name": "Show system prompt"
       },
       {
-        "text": "시스템 프롬프트 표시"
+        "text": "Show system prompt"
       },
       {
         "text": "Say hello in one short sentence."
@@ -69,39 +69,39 @@
       },
       {
         "role": "button",
-        "name": "다시 시작"
+        "name": "Start over"
       },
       {
-        "text": "다시 시작"
+        "text": "Start over"
       }
     ],
     "goneAnchors": [
       {
-        "text": "프롬프트 예시 보기"
+        "text": "View Prompt Examples"
       },
       {
-        "text": "콘텐츠 생성"
+        "text": "Content Generation"
       },
       {
-        "text": "선택지로 분류하기"
+        "text": "Categorize with Choices"
       },
       {
-        "text": "정보 추출"
+        "text": "Information Extraction"
       },
       {
-        "text": "텍스트 분석"
+        "text": "Text Analysis"
       },
       {
-        "text": "고급 텍스트 분석"
+        "text": "Advanced Text Analysis"
       },
       {
-        "text": "역할 연기 대화"
+        "text": "Role-Playing Dialogue"
       },
       {
-        "text": "콘텐츠 조정"
+        "text": "Content Moderation"
       }
     ],
-    "endWaitMs": 12944,
+    "endWaitMs": 12858,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",
@@ -109,7 +109,7 @@
       "platform": "web",
       "engineName": "web",
       "engineSpiVersion": 1,
-      "appIdentity": "68fbfc860d12cb5b0a26cea9bcf5246671371901f47b926085c8bf02ab31cbbc",
+      "appIdentity": "b7a4bb642682e76a28b03b8ada19a46a301ddf95585d0996898bf230d3fab2ad",
       "agentContextDigest": "e58eb6186f25afd9abf7ef4bc851c7dd4bfd06c893c356ddc50daff917f99be8"
     }
   }

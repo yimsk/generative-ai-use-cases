@@ -28,7 +28,14 @@ const model = bedrock(
 // recordings, so a recording made on one machine replays on another.
 // `npm run e2e:web` runs `chromium`; `--target=chromium-ja` runs the Japanese UI.
 // (`ja`, not `ja-JP`: the app shows a language with a region in English.)
-const app = { url: webUrl, identity: 'generative-ai-use-cases' };
+// The identity and the environment label are part of the key of a recording.
+// They are fixed, so that the recordings replay on any deployed environment
+// and on a local `npm run web:devw`.
+const app = {
+  url: webUrl,
+  identity: 'generative-ai-use-cases',
+  environment: 'test' as const,
+};
 
 export default {
   projectId: 'generative-ai-use-cases-e2e',
@@ -50,8 +57,6 @@ export default {
       password: process.env.COGNITO_PASSWORD ?? '',
     },
   },
-  // The username is typed as a secret, so that it stays out of the recordings.
-  secrets: { 'genu-username': process.env.COGNITO_EMAIL ?? '' },
   // Model streaming takes a while on a deployed environment.
   timeout: 180_000,
   workers: 1,
