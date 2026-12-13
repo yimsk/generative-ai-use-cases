@@ -1,6 +1,6 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-13T04:52:29.700Z",
+  "createdAt": "2026-12-13T08:21:12.748Z",
   "payload": {
     "actions": [
       {
@@ -21,17 +21,6 @@
           "placeholder": "텍스트 입력"
         },
         "value": "What is this application?"
-      },
-      {
-        "name": "press",
-        "summary": "press \"Enter\" on textbox \"텍스트 입력\"",
-        "target": {
-          "role": "textbox",
-          "name": "텍스트 입력",
-          "text": "What is this application?",
-          "placeholder": "텍스트 입력"
-        },
-        "key": "Enter"
       }
     ],
     "executor": {
@@ -41,7 +30,7 @@
     "recordedFor": {
       "testId": "tests/rag-chat.e2e.ts::RAG%20chat%20%28Knowledge%20Base%29%3A%20send%20a%20message%20and%20get%20a%20reply",
       "targetId": "chromium-ko",
-      "instructionDigest": "6714e60b25fef6b4ca21b38d127f3845e82631db9b6fd225da183b6549acee7e",
+      "instructionDigest": "08c54003cc5ee9fbfa2d05a20115e8e85d1b5693bee5124f6b6c9cea0e56f4f4",
       "paramsDigest": "f81aa48e93df24d0ea63f45bd91570ba1400e41bbf2c0010eebf59ef1d555265",
       "callIndex": 0,
       "agent": "default"
@@ -50,55 +39,26 @@
       "provider": "amazon-bedrock",
       "model": "global.anthropic.claude-haiku-5-5"
     },
-    "summary": "Typed \"What is this application?\" into the message box (#n488) and pressed Enter. The message appears in the conversation as user text, the input is cleared, and the assistant reply is streaming (the \"다시 시작\" button is disabled and a cursor \"▍\" shows).",
+    "summary": "Typed \"What is this application?\" into the message box (#n488) on the RAG chat page without sending. The textbox now holds that value and the send button is enabled.",
     "startPath": "/rag-knowledge-base",
     "endPath": "/rag-knowledge-base",
     "endAnchors": [
       {
-        "role": "checkbox",
-        "name": "시스템 프롬프트 표시"
-      },
-      {
-        "text": "시스템 프롬프트 표시"
-      },
-      {
-        "text": "▍"
-      },
-      {
-        "role": "button",
-        "name": "다시 시작"
-      },
-      {
-        "text": "다시 시작"
+        "role": "textbox",
+        "name": "텍스트 입력",
+        "text": "What is this application?",
+        "placeholder": "텍스트 입력",
+        "value": "What is this application?"
       }
     ],
     "goneAnchors": [
       {
-        "text": "콘텐츠 생성"
-      },
-      {
-        "text": "선택지로 분류하기"
-      },
-      {
-        "text": "정보 추출"
-      },
-      {
-        "text": "텍스트 분석"
-      },
-      {
-        "text": "고급 텍스트 분석"
-      },
-      {
-        "text": "역할 연기 대화"
-      },
-      {
-        "text": "콘텐츠 조정"
-      },
-      {
-        "text": "프로그래밍"
+        "role": "textbox",
+        "name": "텍스트 입력",
+        "placeholder": "텍스트 입력"
       }
     ],
-    "endWaitMs": 11572,
+    "endWaitMs": 11520,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",
@@ -107,7 +67,7 @@
       "engineName": "web",
       "engineSpiVersion": 1,
       "appIdentity": "b7a4bb642682e76a28b03b8ada19a46a301ddf95585d0996898bf230d3fab2ad",
-      "agentContextDigest": "e58eb6186f25afd9abf7ef4bc851c7dd4bfd06c893c356ddc50daff917f99be8"
+      "agentContextDigest": "3d7cd3b511c404086753f40dde68e961049ff34389d346d9225b1c3d6d40b7ae"
     }
   }
 }

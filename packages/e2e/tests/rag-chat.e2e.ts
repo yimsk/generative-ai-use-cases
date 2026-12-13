@@ -14,6 +14,6 @@ test(
     // Wait for the page's own requests (the chat history in the sidebar) to
     // finish, so that what loads late is not recorded as a result of the step.
     await browser.goto('/rag-knowledge-base', { waitUntil: 'networkidle' });
-    await sendAndExpectReply({ agent }, 'What is this application?');
+    await sendAndExpectReply({ agent, browser }, 'What is this application?');
   }
 );

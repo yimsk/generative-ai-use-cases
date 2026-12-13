@@ -26,7 +26,7 @@
     "cdk:test:update-snapshot": "npm -w packages/cdk run test -- --update-snapshot",
     "cdk:test:e2e": "npm run e2e:api",
     "e2e:api": "source ./setup-env.sh ${npm_config_env} && ./scripts/run-e2e-tests.sh",
-    "e2e:web": "source ./setup-env.sh ${npm_config_env} && cd packages/e2e && E2E_TELEMETRY_DISABLED=1 npx e2e run --target ${npm_config_target:-chromium}",
+    "e2e:web": "source ./setup-env.sh ${npm_config_env} && cd packages/e2e && npx e2e run --target ${npm_config_target:-chromium}",
     "dev:docker": "source ./setup-env.sh ${npm_config_env} && docker compose -f docker-compose.dev.yml up --build",
     "dev:docker:stop": "docker compose -f docker-compose.dev.yml down",
     "extension:ci": "cd browser-extension && npm ci",

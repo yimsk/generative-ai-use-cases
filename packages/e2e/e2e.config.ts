@@ -3,6 +3,10 @@ import { web } from '@e2e-dev/web';
 import { createAmazonBedrock } from '@ai-sdk/amazon-bedrock';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 
+// e2e sends anonymous usage data unless it is told not to. These tests do not
+// send it, however they are started.
+process.env.E2E_TELEMETRY_DISABLED ??= '1';
+
 // The environment under test and the test user come from environment variables.
 // `npm run e2e:web --env=<env>` sets WEB_URL from the CloudFormation outputs
 // (see setup-env.sh). COGNITO_EMAIL and COGNITO_PASSWORD are the same
@@ -14,13 +18,13 @@ const webUrl = process.env.WEB_URL ?? '';
 // the AWS credentials of the shell, in the model region of the environment.
 const bedrock = createAmazonBedrock({
   region:
-    process.env.E2E_MODEL_REGION ??
-    process.env.VITE_APP_MODEL_REGION ??
+    process.env.E2E_MODEL_REGION ||
+    process.env.VITE_APP_MODEL_REGION ||
     'us-east-1',
   credentialProvider: fromNodeProviderChain(),
 });
 const model = bedrock(
-  process.env.E2E_MODEL_ID ?? 'global.anthropic.claude-haiku-5-5'
+  process.env.E2E_MODEL_ID || 'global.anthropic.claude-haiku-5-5'
 );
 
 // The UI language follows the browser language, and a recording names the
@@ -30,7 +34,8 @@ const model = bedrock(
 // (`ja`, not `ja-JP`: the app shows a language with a region in English.)
 // The identity and the environment label are part of the key of a recording.
 // They are fixed, so that the recordings replay on any deployed environment
-// and on a local `npm run web:devw`.
+// and on a local `npm run web:devw`. `environment` is only a label of e2e: it
+// says nothing about the environment under test and guards nothing.
 const app = {
   url: webUrl,
   identity: 'generative-ai-use-cases',
@@ -48,7 +53,7 @@ export default {
     default: {
       model,
       context:
-        'The app is a generative AI chat application. A chat screen has a message box at the bottom; a sent message is shown in the conversation and the assistant streams its reply below it.',
+        'The app is a generative AI chat application. A chat screen has a message box at the bottom; a sent message is shown in the conversation and the assistant streams its reply below it. While a reply is being generated, the button that starts the conversation over is disabled; it is enabled again when the reply is complete. The send button is disabled whenever the message box is empty, which says nothing about a reply.',
     },
   },
   credentials: {
@@ -57,6 +62,9 @@ export default {
       password: process.env.COGNITO_PASSWORD ?? '',
     },
   },
+  // GenU shows the email address of the signed-in user on the screen. As a
+  // secret, it reaches the model of the tests as its name, not its value.
+  secrets: { 'genu-username': process.env.COGNITO_EMAIL ?? '' },
   // Model streaming takes a while on a deployed environment.
   timeout: 180_000,
   workers: 1,

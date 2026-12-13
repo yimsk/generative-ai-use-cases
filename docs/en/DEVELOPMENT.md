@@ -120,20 +120,19 @@ There are two end-to-end test suites. Both run against an environment that is al
 
 - GenU is deployed ([deployment to AWS](/README.md#deployment)) and you can run `aws` with credentials for that account. Both commands read the CloudFormation outputs of the stack through [setup-env.sh](/setup-env.sh), which needs the `aws` and `jq` commands.
 - Node.js 24.8 or later (22.22.3 or later on Node.js 22). The browser tests need it. Run `npm ci` first.
-- A Cognito user that can sign in with a password. Self sign-up can stay disabled. Create one with the commands in [E2E_README.md](/packages/cdk/test/lambda/api/E2E_README.md#create-test-user). Use a dedicated user, because the tests create chats in its history.
-- For the browser tests, access to a Claude model on Amazon Bedrock in the model region of the environment, with the same AWS credentials. The tests call it (Claude Haiku 5.5 by default) to check the results and, when a recording is missing or no longer matches the screen, to operate the app.
+- A Cognito user that can sign in with a password. The browser tests sign in on the username and password form, so an environment with SAML authentication (`samlAuthEnabled`) is not supported. Self sign-up can stay disabled. Create one with the commands in [E2E_README.md](/packages/cdk/test/lambda/api/E2E_README.md#create-test-user). Use a dedicated user, because every run creates chats in its history.
+- For the browser tests, access to a Claude model on Amazon Bedrock in the model region of the environment, with the same AWS credentials. This is the model of the tests (Claude Haiku 5.5 by default), apart from the model GenU answers with: the tests call it to check the results and, when a recording is missing or no longer matches the screen, to operate the app. A run is charged for both models.
 - The first `npm run e2e:web` downloads Chromium.
 
 ### Environment variables
 
-| Variable                              | Used by   | Description                                                                                                                                                        |
-| ------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `COGNITO_EMAIL`, `COGNITO_PASSWORD`   | both      | The test user. You set them. The browser tests type them into the sign-in form themselves, so they are not shown to a model and are not written to the recordings. |
-| `WEB_URL`                             | `e2e:web` | The URL of the web app. `setup-env.sh` sets it from the stack output `WebUrl`.                                                                                     |
-| `VITE_APP_RAG_KNOWLEDGE_BASE_ENABLED` | `e2e:web` | Set by `setup-env.sh`. When it is not `true`, the RAG chat test is skipped.                                                                                        |
-| `E2E_MODEL_ID`                        | `e2e:web` | The Amazon Bedrock model the browser tests call. Default: `global.anthropic.claude-haiku-5-5`.                                                                     |
-| `E2E_MODEL_REGION`                    | `e2e:web` | The region the model is called in. Default: the model region of the environment, which `setup-env.sh` sets.                                                        |
-| `E2E_TELEMETRY_DISABLED`              | `e2e:web` | The script sets it to `1` so that e2e does not send telemetry.                                                                                                     |
+| Variable                              | Used by   | Description                                                                                                                                                                                                                                       |
+| ------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COGNITO_EMAIL`, `COGNITO_PASSWORD`   | both      | The test user. You set them. The browser tests handle both as secrets of e2e: the model of the tests gets their names instead of their values, also where GenU shows the email address on the screen, and they are not written to the recordings. |
+| `WEB_URL`                             | `e2e:web` | The URL of the web app. `setup-env.sh` sets it from the stack output `WebUrl`.                                                                                                                                                                    |
+| `VITE_APP_RAG_KNOWLEDGE_BASE_ENABLED` | `e2e:web` | Set by `setup-env.sh`. When it is not `true`, the RAG chat test is skipped.                                                                                                                                                                       |
+| `E2E_MODEL_ID`                        | `e2e:web` | The Amazon Bedrock model the browser tests call. Default: `global.anthropic.claude-haiku-5-5`.                                                                                                                                                    |
+| `E2E_MODEL_REGION`                    | `e2e:web` | The region the model is called in. Default: the model region of the environment, which `setup-env.sh` sets.                                                                                                                                       |
 
 ### Run the tests
 
@@ -159,21 +158,23 @@ If `--env` is omitted, `context.env` in `cdk.json` is used, as in `npm run web:d
 
 ### How the browser tests work
 
-- `packages/e2e/e2e.config.ts` takes the web app URL and the test user from the environment variables above.
+- `packages/e2e/e2e.config.ts` takes the web app URL and the test user from the environment variables above. It also turns off the anonymous usage data that e2e sends by default.
 - `tests/auth.setup.e2e.ts` signs in once on the sign-in screen and saves the session. The other tests start already signed in. It fills the form by the attributes of the form fields, which are the same in every language, and calls no model. What appears after signing in is the menu, which differs by the features an environment has enabled, so a recording of this step would only replay on the environment it was made on.
-- `tests/chat.e2e.ts` and `tests/rag-chat.e2e.ts` send a short question and check that a reply is completed and that no error is shown. They do not check what the model answered.
-- The other operations are written in natural language (`agent.act`). On the first run a model operates the app, and e2e records what it did in `packages/e2e/.e2e/cache/`. Later runs replay the recording without calling a model. When the screen has changed and the recording no longer matches, the model operates the app again and the recording is rewritten.
-- The results are checked by a model on every run (`agent.waitFor`, `agent.assert`), not by locators, so the tests do not depend on the wording or the structure of the screen. A run of the three tests makes about 8 model calls.
+- `tests/chat.e2e.ts` and `tests/rag-chat.e2e.ts` send a short question and check that a reply is completed and that no error is shown. They do not check what GenU answered.
+- Typing a message is written in natural language (`agent.act`). On the first run the model of the tests operates the app, and e2e records what it did in `packages/e2e/.e2e/cache/`. Later runs replay the recording without calling a model. When the screen has changed and the recording no longer matches, the model operates the app again and the recording is rewritten. The message is then sent with the Enter key.
+- The results are checked by the model of the tests on every run (`agent.waitFor`, `agent.assert`), not by locators, so the tests do not depend on the wording or the structure of the screen. A run of the three tests makes about 8 model calls.
 - A recording names the controls in the language of the screen, so each language has its own target and its own recordings: `chromium` (English, the default), `chromium-ja` (Japanese) and `chromium-ko` (Korean). The instructions are the same English sentences for every target.
 - Reports, traces and screenshots of a run are written to `packages/e2e/.e2e/`. Open `trace.md` in the directory of a failed test to see the screen at the failure.
 
 ### Add a test or update the recordings
 
-1. Write the operations with `agent.act` and the checks with `agent.waitFor` or `agent.assert`. Open the page with `browser.goto(path, { waitUntil: 'networkidle' })` before an `agent.act`, so that what the page loads late is not recorded as a result of the step.
+1. Write the operations with `agent.act` and the checks with `agent.waitFor` or `agent.assert`. A recording keeps what appeared on the screen after the step as its result, and it replays only when the same things appear again. Open the page with `browser.goto(path, { waitUntil: 'networkidle' })` before an `agent.act`, so that what the page loads late is not recorded. End an `agent.act` before anything that differs between runs appears, such as a reply of GenU: the chat tests type the message with `agent.act` and send it with `browser.keyboard.press('Enter')`.
 2. Run `npm run e2e:web --env=<env>` for each target. A new recording, or one that no longer matched, is written to `packages/e2e/.e2e/cache/`.
 3. Commit the changed files in `packages/e2e/.e2e/cache/`. Review them first: typed text is stored as it is.
 
-A step that taps a control without an accessible name is not recorded, and the model operates it on every run (the run output shows `not replayed`). Give the control a name, or do the step another way, as the chat tests send a message with Enter.
+When a test fails, e2e deletes the recordings of the steps that the run did not confirm. Restore them with `git checkout`, or run the test again to record them.
+
+A step that taps a control without an accessible name gets a recording that never replays, and the model operates it on every run (the run output shows `not replayed: truncated`). Give the control a name, or do the step another way: the send button of the chat screens has no accessible name, so the chat tests send a message with Enter.
 
 ## Developing with AI Coding Agents
 
