@@ -7,6 +7,15 @@ import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 // send it, however they are started.
 process.env.E2E_TELEMETRY_DISABLED ??= '1';
 
+// The tests sign in on the username and password form, which an environment
+// with SAML authentication does not have. setup-env.sh exports the stack
+// output SamlAuthEnabled as this variable.
+if (process.env.VITE_APP_SAMLAUTH_ENABLED === 'true') {
+  throw new Error(
+    'The browser tests sign in with a username and a password. An environment with SAML authentication (samlAuthEnabled) is not supported.'
+  );
+}
+
 // The environment under test and the test user come from environment variables.
 // `npm run e2e:web --env=<env>` sets WEB_URL from the CloudFormation outputs
 // (see setup-env.sh). COGNITO_EMAIL and COGNITO_PASSWORD are the same
@@ -63,7 +72,8 @@ export default {
     },
   },
   // GenU shows the email address of the signed-in user on the screen. As a
-  // secret, it reaches the model of the tests as its name, not its value.
+  // secret, it is replaced by its name in the text of the screen that the
+  // model of the tests reads (not in a screenshot the model takes).
   secrets: { 'genu-username': process.env.COGNITO_EMAIL ?? '' },
   // Model streaming takes a while on a deployed environment.
   timeout: 180_000,

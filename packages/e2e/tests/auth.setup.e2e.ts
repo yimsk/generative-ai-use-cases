@@ -5,13 +5,6 @@ test.setup(
   'sign in as the test user',
   { sessions: ['genu'] },
   async ({ app, browser, session }) => {
-    // setup-env.sh exports the stack output SamlAuthEnabled as this variable.
-    if (process.env.VITE_APP_SAMLAUTH_ENABLED === 'true') {
-      throw new Error(
-        'The browser tests sign in with a username and a password. An environment with SAML authentication (samlAuthEnabled) is not supported.'
-      );
-    }
-
     // The sign-in form is filled by the attributes of the Amplify
     // Authenticator, which are the same in every language. This step is not
     // an `agent.act`: what appears after signing in is the menu, which
