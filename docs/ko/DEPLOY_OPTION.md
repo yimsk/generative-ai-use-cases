@@ -370,6 +370,8 @@ export const perKnowledgeBaseFilters: Record<
 
 RAG 채팅에는 선택한 지식 베이스의 필터가 표시됩니다. 일부 지식 베이스에만 있는 필터에는 그 지식 베이스의 이름이 붙습니다. 필터는 메타데이터 `key`로 대응시키므로, 같은 키를 쓰는 지식 베이스에는 같은 정의를 적으세요.
 
+S3 Vectors와 managed 지식 베이스는 연산자 `startsWith`와 `stringContains`를 지원하지 않습니다. RAG 채팅에서는 필터마다 그 필터를 정의한 선택된 지식 베이스 모두가 지원하는 연산자만 선택할 수 있습니다. 선택한 필터의 연산자를 지식 베이스가 지원하지 않으면 그 지식 베이스에는 그 필터를 보내지 않고 필터 없이 검색합니다. `hiddenStaticExplicitFilters`나 `getDynamicFilters`에 그런 연산자가 있는 지식 베이스는 RAG 채팅에서도 에이전트의 문서 검색에서도 검색하지 않으므로, 접근 제어 필터에는 그 스토리지 유형이 지원하는 연산자만 적으세요.
+
 ### Agent Chat 사용 사례 활성화
 
 Agent Chat 사용 사례에서는 다음을 수행할 수 있습니다:

@@ -31,17 +31,32 @@ const MANAGED = {
   knowledgeBaseId: 'KBGUIDE',
   storageType: 'managed',
 };
-process.env.KNOWLEDGE_BASE_ADDITIONAL = JSON.stringify([LAWS, TEAM, MANAGED]);
+// OpenSearch, with the global filters
+const WIKI = {
+  key: 'wiki',
+  label: 'Wiki',
+  description: 'wiki',
+  knowledgeBaseId: 'KBWIKI',
+  storageType: 'opensearch',
+};
+process.env.KNOWLEDGE_BASE_ADDITIONAL = JSON.stringify([
+  LAWS,
+  TEAM,
+  MANAGED,
+  WIKI,
+]);
 process.env.MODEL_REGION = 'ap-northeast-1';
 
 // The filters of the deployment: global ones, and team's own instead
 const categoryFilter = { equals: { key: 'category', value: 'rules' } };
 const yearFilter = { greaterThan: { key: 'year', value: 2020 } };
 const tenantFilter = { equals: { key: 'tenant', value: 'blue' } };
+// The global hidden filters, which a test may add to
+const mockHiddenFilters: unknown[] = [];
 jest.mock('../../../../common/src/custom/rag-knowledge-base', () => ({
   getDynamicFilters: () => [],
   implicitFilters: [],
-  hiddenStaticExplicitFilters: [],
+  hiddenStaticExplicitFilters: mockHiddenFilters,
   userDefinedExplicitFilters: [
     { key: 'category', type: 'STRING', description: 'Category' },
   ],
@@ -193,6 +208,7 @@ beforeEach(() => {
   mockSend.mockReset();
   mockInvoke.mockReset();
   converseCalls.length = 0;
+  mockHiddenFilters.length = 0;
   delete process.env.QUERY_DECOMPOSITION_ENABLED;
 });
 
@@ -353,6 +369,25 @@ describe('RAG chat with several knowledge bases', () => {
     expect(retrieves()[0].input.retrievalQuery).toEqual({ text: 'And now?' });
   });
 
+  test('a model error while rewriting a follow-up question searches the last message', async () => {
+    mockInvoke.mockRejectedValue(new Error('ThrottlingException'));
+    const chunks = await ask(bedrockKbApi, [
+      { role: 'user', content: 'Before' },
+      { role: 'assistant', content: 'Answer.' },
+      {
+        role: 'user',
+        content: 'And now?',
+        extraData: selecting(['default', 'laws']),
+      },
+    ]);
+    expect(retrieves().map((c) => c.input.retrievalQuery)).toEqual([
+      { text: 'And now?' },
+      { text: 'And now?' },
+    ]);
+    expect(converseCalls).toHaveLength(1);
+    expect(chunks[chunks.length - 1].stopReason).toBe('end_turn');
+  });
+
   test('managed and other knowledge bases together are searched with Retrieve, each in its own way', async () => {
     await ask(bedrockKbApi, [
       {
@@ -399,6 +434,69 @@ describe('RAG chat with several knowledge bases', () => {
     expect(filterOf('KBLAW')).toEqual(categoryFilter);
     // Team's own filters, instead of the global ones
     expect(filterOf('KBTEAM')).toEqual({ andAll: [tenantFilter, yearFilter] });
+  });
+
+  const vectorFilterOf = (id: string) =>
+    retrieves().find((c) => c.input.knowledgeBaseId === id)?.input
+      .retrievalConfiguration.vectorSearchConfiguration.filter;
+
+  test('a picked filter with an operator S3 Vectors refuses is left out there only', async () => {
+    const prefix = { startsWith: { key: 'category', value: 'ru' } };
+    const chunks = await ask(bedrockKbApi, [
+      {
+        role: 'user',
+        content: 'What is the rule?',
+        extraData: [json('filter', prefix), ...selecting(['laws', 'wiki'])!],
+      },
+    ]);
+    expect(retrieves().map((c) => c.input.knowledgeBaseId)).toEqual([
+      'KBLAW',
+      'KBWIKI',
+    ]);
+    expect(vectorFilterOf('KBLAW')).toBeUndefined();
+    expect(vectorFilterOf('KBWIKI')).toEqual(prefix);
+    expect(converseCalls).toHaveLength(1);
+    expect(chunks[chunks.length - 1].stopReason).toBe('end_turn');
+  });
+
+  test('a knowledge base that refuses an operator of an access filter is not searched, the others are', async () => {
+    const hidden = { stringContains: { key: 'tenant', value: 'blu' } };
+    mockHiddenFilters.push(hidden);
+    const chunks = await ask(bedrockKbApi, [
+      {
+        role: 'user',
+        content: 'What is the rule?',
+        extraData: [
+          json('filter', categoryFilter),
+          ...selecting(['laws', 'team', 'wiki'])!,
+        ],
+      },
+    ]);
+    // Laws (S3 Vectors) has the global hidden filter; team has its own
+    expect(retrieves().map((c) => c.input.knowledgeBaseId)).toEqual([
+      'KBTEAM',
+      'KBWIKI',
+    ]);
+    expect(vectorFilterOf('KBTEAM')).toEqual(tenantFilter);
+    expect(vectorFilterOf('KBWIKI')).toEqual({
+      andAll: [hidden, categoryFilter],
+    });
+    expect(converseCalls).toHaveLength(1);
+    expect(chunks[chunks.length - 1].stopReason).toBe('end_turn');
+  });
+
+  test('when no selected knowledge base can apply its access filters, nothing is searched and the model still answers', async () => {
+    mockHiddenFilters.push({ startsWith: { key: 'tenant', value: 'b' } });
+    const chunks = await ask(bedrockKbApi, [
+      {
+        role: 'user',
+        content: 'What is the rule?',
+        extraData: selecting(['laws']),
+      },
+    ]);
+    expect(sent()).toHaveLength(0);
+    expect(converseCalls).toHaveLength(1);
+    expect(chunks[chunks.length - 1].stopReason).toBe('end_turn');
   });
 
   test('managed knowledge bases alone get one retriever for each, described', async () => {

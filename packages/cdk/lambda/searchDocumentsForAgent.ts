@@ -1,7 +1,7 @@
 import { RetrievedReference } from '@aws-sdk/client-bedrock-agent-runtime';
 import {
   callerRetrievalFiltersByKnowledgeBase,
-  combineFilters,
+  knowledgeBaseSearches,
 } from './utils/request';
 import {
   buildRefUrl,
@@ -24,7 +24,8 @@ import {
  * search applies the same filters as the RAG chat (hidden static filters and
  * the user's attributes, those of each knowledge base), so an agent finds
  * only the documents its user may see. Without a verified token nothing is
- * searched.
+ * searched, nor is a knowledge base whose storage type does not take an
+ * operator of those filters.
  *
  * With additional knowledge bases the runtime names the ones to search by
  * their keys (`knowledgeBaseKeys`); without them, the primary one. Each is
@@ -88,9 +89,8 @@ export const handler = async (
 
   const filtersOf = await callerRetrievalFiltersByKnowledgeBase(event.idToken);
   if (filtersOf === null) return { error: 'Unauthorized' };
-  const filters = new Map(
-    knowledgeBases.map((kb) => [kb.key, combineFilters(filtersOf(kb.key))])
-  );
+  // One that cannot apply the caller's filters is not searched
+  const searches = knowledgeBaseSearches(knowledgeBases, filtersOf);
 
   const numberOfResults = Math.min(
     Math.max(Math.trunc(event.numberOfResults ?? DEFAULT_RESULTS), 1),
@@ -98,11 +98,11 @@ export const handler = async (
   );
 
   // Without reranking: this function may only retrieve
-  const retrieved = await retrieveFromKnowledgeBases(knowledgeBases, {
+  const retrieved = await retrieveFromKnowledgeBases(searches.knowledgeBases, {
     queries: [query],
     numberOfResults,
     maxResults: numberOfResults,
-    filterOf: (kb) => filters.get(kb.key),
+    filterOf: searches.filterOf,
     region: MODEL_REGION,
   });
 

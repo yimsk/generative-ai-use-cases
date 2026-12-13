@@ -25,8 +25,9 @@ import {
 import { streamingChunk } from './streamingChunk';
 import { classifyStreamingError } from './streamingError';
 import {
+  KnowledgeBaseSearches,
   callerRetrievalFiltersByKnowledgeBase,
-  combineFilters,
+  knowledgeBaseSearches,
 } from './request';
 import { initBedrockAgentRuntimeClient } from './bedrockClient';
 import { knowledgeBaseRetrievalConfiguration } from './knowledgeBaseRetrieval';
@@ -163,31 +164,25 @@ const getUserDefinedFilters = (
     .map((extra) => JSON.parse(extra.source.data) as RetrievalFilter);
 
 /**
- * The filter of each selected knowledge base: its hidden and user-attribute
- * filters (its own or the global ones), and the filters the user picked
- * that it defines.
+ * The selected knowledge bases to search, and the filter of each: its hidden
+ * and user-attribute filters (its own or the global ones), and the filters
+ * the user picked that it defines, as its storage type takes them
+ * (knowledgeBaseSearches).
  */
 const getExplicitFilters = async (
   messages: UnrecordedMessage[],
   knowledgeBases: KnowledgeBaseEntry[],
   idToken?: string
-): Promise<(kb: KnowledgeBaseEntry) => RetrievalFilter | undefined> => {
+): Promise<KnowledgeBaseSearches> => {
   const accessFiltersOf = await callerRetrievalFiltersByKnowledgeBase(idToken);
   // The hidden and user-attribute filters are access rules, so a request
   // whose token cannot be verified is refused rather than run unfiltered.
   if (!accessFiltersOf) throw new Error('Invalid id token');
 
   const userDefinedFilters = getUserDefinedFilters(messages);
-  const filters = new Map(
-    knowledgeBases.map((kb) => [
-      kb.key,
-      combineFilters([
-        ...accessFiltersOf(kb.key),
-        ...userFiltersForKnowledgeBase(kb.key, userDefinedFilters),
-      ]),
-    ])
+  return knowledgeBaseSearches(knowledgeBases, accessFiltersOf, (key) =>
+    userFiltersForKnowledgeBase(key, userDefinedFilters)
   );
-  return (kb) => filters.get(kb.key);
 };
 
 /**
@@ -502,24 +497,31 @@ export const searchQueries = async (
   if (conversation.length <= 1 && !decompose) {
     return { query: last, subQueries: [] };
   }
-  const reply = await bedrockApi.invoke(
-    {
-      type: 'bedrock',
-      modelId: model.modelId,
-      region: model.region,
-      modelParameters: model.modelParameters,
-    },
-    [
+  let reply: string;
+  try {
+    reply = await bedrockApi.invoke(
       {
-        role: 'system',
-        content:
-          'You write queries for a document search from a conversation. Reply with only a JSON object and no other text.',
+        type: 'bedrock',
+        modelId: model.modelId,
+        region: model.region,
+        modelParameters: model.modelParameters,
       },
-      { role: 'user', content: searchQueryPrompt(conversation, decompose) },
-    ],
-    id,
-    requestMetadata
-  );
+      [
+        {
+          role: 'system',
+          content:
+            'You write queries for a document search from a conversation. Reply with only a JSON object and no other text.',
+        },
+        { role: 'user', content: searchQueryPrompt(conversation, decompose) },
+      ],
+      id,
+      requestMetadata
+    );
+  } catch (error) {
+    // The last message is searched as it is rather than failing the answer
+    console.warn('Could not write the search queries:', error);
+    return { query: last, subQueries: [] };
+  }
   const queries = parseSearchQueries(reply, last);
   return decompose ? queries : { ...queries, subQueries: [] };
 };
@@ -704,14 +706,17 @@ const bedrockKbApi: ApiInterface = {
     requestMetadata?: RequestMetadata
   ) {
     try {
-      const knowledgeBases = getSelectedKnowledgeBases(messages);
-      const filterOf = await getExplicitFilters(
+      // Those whose access filters cannot be applied are left out
+      const { knowledgeBases, filterOf } = await getExplicitFilters(
         messages,
-        knowledgeBases,
+        getSelectedKnowledgeBases(messages),
         idToken
       );
 
-      if (knowledgeBases.every((kb) => kb.storageType === 'managed')) {
+      if (
+        knowledgeBases.length > 0 &&
+        knowledgeBases.every((kb) => kb.storageType === 'managed')
+      ) {
         yield* invokeManagedKnowledgeBase(
           model,
           messages,
@@ -744,7 +749,8 @@ $output_format_instructions$`;
             .trim()
         : "You are a helpful assistant. Answer the user's question based on the search results.";
 
-      if (knowledgeBases.length > 1) {
+      // With none left to search, the model answers that it found nothing
+      if (knowledgeBases.length !== 1) {
         yield* invokeAcrossKnowledgeBases(
           model,
           messages,

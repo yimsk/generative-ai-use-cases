@@ -381,6 +381,8 @@ export const perKnowledgeBaseFilters: Record<
 
 The RAG chat offers the filters of the knowledge bases that are selected; a filter that only some of them define names them. A filter is matched by its metadata `key`, so give the same definition to a key in every knowledge base that uses it.
 
+S3 Vectors and managed knowledge bases do not support the operators `startsWith` and `stringContains`. The RAG chat offers for a filter only the operators that every selected knowledge base defining it supports. A picked filter with an operator a knowledge base does not support is not sent to that knowledge base, which is then searched without it. A knowledge base whose `hiddenStaticExplicitFilters` or `getDynamicFilters` use such an operator is not searched at all, in the RAG chat and in the document search of agents, so give those access rules only operators its storage type supports.
+
 ### Enabling Agent Chat Use Case
 
 In the Agent Chat use case, you can:

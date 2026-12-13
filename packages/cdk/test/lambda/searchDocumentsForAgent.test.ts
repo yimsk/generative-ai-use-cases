@@ -193,6 +193,22 @@ describe('search of several knowledge bases', () => {
     ]);
   });
 
+  test('does not search one whose storage type refuses an operator of the caller filters', async () => {
+    const prefix = { startsWith: { key: 'department', value: 'sal' } };
+    mockCallerFilters.mockResolvedValue(() => [prefix]);
+    const res = await handler({
+      idToken: 'token',
+      query: 'q',
+      knowledgeBaseKeys: ['default', 'laws', 'team'],
+    });
+    // Laws is managed and team S3 Vectors: neither takes startsWith
+    expect(inputs().map((i) => i.knowledgeBaseId)).toEqual(['KB1']);
+    expect(configOf('KB1').vectorSearchConfiguration.filter).toEqual(prefix);
+    expect('results' in res && res.results.map((r) => r.knowledgeBase)).toEqual(
+      ['Default', 'Default']
+    );
+  });
+
   test('without keys, searches the primary one, labelled', async () => {
     const res = await handler({ idToken: 'token', query: 'q' });
     expect(inputs().map((i) => i.knowledgeBaseId)).toEqual(['KB1']);

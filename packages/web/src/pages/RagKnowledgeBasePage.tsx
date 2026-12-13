@@ -642,8 +642,9 @@ const RagKnowledgeBasePage: React.FC = () => {
                 });
                 setFilters(next);
               }}
-              managed={selectableFilters.map(({ knowledgeBaseKeys: keys }) =>
-                keys.some((key) => knowledgeBaseStorageType(key) === 'managed')
+              storageTypes={selectableFilters.map(
+                ({ knowledgeBaseKeys: keys }) =>
+                  keys.map(knowledgeBaseStorageType)
               )}
             />
           </ExpandableField>
